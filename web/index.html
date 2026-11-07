@@ -101,8 +101,14 @@
           <a class="re-link" href="#words">Not sure what to sign? Browse the words ›</a>
         </div>
         <div class="result-full" id="resFull" hidden>
-          <p class="label">Predicted</p>
-          <p class="word" id="resWord">—</p>
+          <div class="res-top">
+            <p class="label">Predicted</p>
+            <button class="sound-btn" id="soundBtn" aria-pressed="true" title="Read the result aloud">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="mute" d="m16 9 6 6m0-6-6 6"/></svg>
+              <span id="soundLabel">Sound on</span>
+            </button>
+          </div>
+          <p class="word" id="resWord" title="Click to hear it again">—</p>
           <p class="urdu" id="resUrdu"></p>
           <div class="conf">
             <span class="mono muted">confidence</span>

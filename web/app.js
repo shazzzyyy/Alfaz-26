@@ -185,6 +185,37 @@ function player(P, { speed = 1, hold = 0.9 } = {}) {
   })(0);
 }
 
+
+// ---------- speech: read the result aloud (browser text-to-speech, no server) ----------
+const SAY = { "thankyou": "thank you", "excuseme": "excuse me", "goodmorning": "good morning",
+              "assalam-o-alaikum": "Assalamu alaikum", "mobile_phone": "mobile phone" };
+const sayable = (w) => SAY[w] || w.replace(/_/g, " ");
+const sound = { on: true };
+try { sound.on = localStorage.getItem("alfaz-sound") !== "off"; } catch (e) {}
+function speak(text, urdu = null) {
+  if (!sound.on || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  // say the Urdu word only if this computer has an Urdu voice; otherwise English
+  const ur = urdu && speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("ur"));
+  if (ur) { u.text = urdu; u.voice = ur; u.lang = ur.lang; } else u.lang = "en-US";
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+function setSound(on) {
+  sound.on = on;
+  try { localStorage.setItem("alfaz-sound", on ? "on" : "off"); } catch (e) {}
+  $("#soundBtn").setAttribute("aria-pressed", String(on));
+  $("#soundLabel").textContent = on ? "Sound on" : "Sound off";
+  if (!on && "speechSynthesis" in window) speechSynthesis.cancel();
+}
+const lastSaid = { text: "", urdu: null };
+function sayResult(word, sure) {
+  if (sure) { lastSaid.text = sayable(word); lastSaid.urdu = state.lang === "PSL" ? wordOf("PSL", word)?.urdu : null; }
+  else { lastSaid.text = "Not sure. Please try again."; lastSaid.urdu = null; }
+  speak(lastSaid.text, lastSaid.urdu);
+}
+
 // ---------- 2. the app ----------
 const state = { lang: "ASL", mode: "samples", idx: 0, playing: null };
 const stage = $("#stage"), sc = $("#stageCanvas"), sctx = sc.getContext("2d");
@@ -211,6 +242,7 @@ function showResult(sample) {
   const L = DATA.languages[state.lang];
   const [top, conf] = sample.top3[0];
   const sure = conf >= L.threshold;
+  if (state.userAsked) { state.userAsked = false; sayResult(top, sure); }
   const w = $("#resWord");
   w.textContent = sure ? top : "Not sure";
   w.classList.toggle("unsure", !sure);
@@ -366,7 +398,8 @@ async function predictFrames(frames, withHand) {
     const r = await fetch("api/predict", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lang: state.lang, frames }) });
     const out = await r.json();
-    if (out.error) { status("Try again", "error"); $("#resNote").textContent = out.error + " Keep your hand in view while signing."; }
+    if (out.error) { status("Try again", "error"); $("#resNote").textContent = out.error + " Keep your hand in view while signing.";
+      speak("I couldn't see your hand clearly. Please try again."); }
     else { status("Done", "done"); showLive(out, withHand); }
   } catch (e) {
     status("Server not reachable", "error");
@@ -420,6 +453,7 @@ function showLive(out, nHand) {
   resultView("full");
   const [top, conf] = out.top3[0];
   const sure = conf >= out.threshold;
+  sayResult(top, sure);
   const w = $("#resWord");
   w.textContent = sure ? top : "Not sure";
   w.classList.toggle("unsure", !sure);
@@ -470,9 +504,13 @@ function segment(el, attr, fn) {
 }
 segment($("#langSeg"), "lang", (l) => { state.lang = l; state.idx = 0; if (state.mode === "samples") playSample(); });
 segment($("#modeSeg"), "mode", setMode);
-$("#nextBtn").onclick = () => { state.idx = (state.idx + 1) % DATA.languages[state.lang].samples.length; playSample(); };
+$("#nextBtn").onclick = () => { state.userAsked = true; state.idx = (state.idx + 1) % DATA.languages[state.lang].samples.length; playSample(); };
 $("#camBtn").onclick = startCamera;
 $("#recBtn").onclick = record;
+setSound(sound.on);
+$("#soundBtn").onclick = () => setSound(!sound.on);
+$("#resWord").onclick = () => { if (lastSaid.text) speak(lastSaid.text, lastSaid.urdu); };
+if ("speechSynthesis" in window) speechSynthesis.getVoices();      // starts loading the voice list
 $("#fileBtn").onclick = openFilePicker;
 $("#againBtn").onclick = () => { setMode("upload"); openFilePicker(); };
 $("#fileIn").onchange = (e) => processUpload(e.target.files[0]);
