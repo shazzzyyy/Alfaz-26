@@ -1,5 +1,5 @@
 import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, handshape, facing, FACE_TEXT } from "./signinfo.js";
-// Sign Reader — frontend demo.
+// Alfaz — sign language word recognition (frontend).
 // Everything shown comes from data/demo.json: real dataset clips and the real
 // outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
 // tracking in the browser; recorded signs are sent to backend/server.py for prediction.
@@ -224,6 +224,7 @@ function showResult(sample) {
 
 function playSample() {
   cancelAnimationFrame(state.playing);
+  const token = state.token = (state.token || 0) + 1;     // ignore late updates from an older clip or another mode
   const L = DATA.languages[state.lang], s = L.samples[state.idx];
   $("#clipInfo").textContent = `test clip ${state.idx + 1} / ${L.samples.length}`;
   clearResult();
@@ -244,7 +245,7 @@ function playSample() {
     if (!finished && pl.f >= P.n - 1) {
       finished = true; pl.playing = false;
       setTag(2, "Movement captured");
-      setTimeout(() => { status("Done", "done"); showResult(s); }, 450);
+      setTimeout(() => { if (state.token === token && state.mode === "samples") { status("Done", "done"); showResult(s); } }, 450);
     }
     state.playing = requestAnimationFrame(tick);
   }
@@ -376,6 +377,7 @@ function showLive(out, nHand) {
 
 function setMode(mode) {
   state.mode = mode;
+  state.token = (state.token || 0) + 1;
   cancelAnimationFrame(state.playing);
   const isCam = mode === "camera";
   stage.classList.toggle("camera", isCam);
@@ -429,7 +431,7 @@ new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample();
       const x = (k % cols) * cw, y = Math.floor(k / cols) * ch, m = makeMapper(P.box, cw, ch, 0.2);
       const map = (p) => { const [u, v] = m(p); return [x + u, y + v]; };
       P.frames[fi].forEach((pts) => pts && drawSolidHand(ctx, pts, map, "#ffffff", "#0f0f0f", 0.95));
-      ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px Geist Mono, monospace`;
+      ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px -apple-system, Inter, sans-serif`;
       ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 15 * dpr);
     }
   };
@@ -451,8 +453,8 @@ function buildGrid(lang) {
     const el = document.createElement("div");
     el.className = "tile";
     const P = prepare(w.clip), pl = player(P, { hold: 0.7 });
-    el.innerHTML = `<canvas></canvas><p><b>${w.word}</b><span class="chip">${P.hands === 2 ? "2 hands" : "1 hand"}</span><i>F1 ${w.test_f1.toFixed(2)}</i>` +
-      `${w.test_f1 < 0.5 ? `<em class="weak">often confused</em>` : ""}${w.urdu ? `<span class="ur">${w.urdu}</span>` : ""}</p>`;
+    el.innerHTML = `<canvas></canvas><p class="t-name"><b>${w.word}</b>${w.urdu ? `<span class="ur">${w.urdu}</span>` : ""}</p>` +
+      `<p class="t-meta">${P.hands === 2 ? "Two hands" : "One hand"} · F1 ${w.test_f1.toFixed(2)}${w.test_f1 < 0.5 ? ` · <em class="weak">often confused</em>` : ""}</p>`;
     grid.appendChild(el);
     pl.f = (n * 3) % P.n;
     const color = PALETTE[n % PALETTE.length];
@@ -486,7 +488,7 @@ function openViewer(lang, w, color) {
   $("#vLang").textContent = lang === "ASL" ? "American Sign Language" : "Pakistan Sign Language";
   $("#vWord").textContent = w.word;
   $("#vUrdu").textContent = w.urdu || "";
-  $("#vF1").textContent = `Model F1 on test data for this word: ${w.test_f1.toFixed(2)}.`;
+  $("#vF1").textContent = `Drawn from tracked hand points · model F1 on test data for this word: ${w.test_f1.toFixed(2)}`;
   // how to sign it
   const P = viewer.pl.P, D = describe(P), how = lang === "ASL" ? HOWTO[w.word] : null;
   let html = "";
@@ -566,7 +568,7 @@ function drawStory() {
 $("#stats").innerHTML = ["ASL", "PSL"].map((lang) => {
   const L = DATA.languages[lang];
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
-  return `<div class="stat-col reveal"><h3>${lang === "ASL" ? "ASL · 30 SIGNS · NEW SIGNERS" : "PSL · 25 WORDS · NEW CAMERA"}</h3>
+  return `<div class="stat-col reveal"><h3>${lang === "ASL" ? "ASL · 30 signs · tested on new signers" : "PSL · 25 words · tested on a new camera"}</h3>
     <div class="stat-row">
       <div class="stat"><b>${pct(L.test_accuracy)}</b><span>accuracy</span></div>
       <div class="stat"><b>${pct(L.test_top3)}</b><span>right word in top 3</span></div>

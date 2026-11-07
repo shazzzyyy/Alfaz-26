@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign Reader · ASL &amp; PSL word recognition</title>
+<title>Alfaz · Sign language word recognition</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
 <header class="nav" id="nav">
-  <a href="#top" class="brand"><span class="brand-dot"></span>Sign Reader</a>
+  <a href="#top" class="brand">Alfaz <span class="brand-ur">الفاظ</span></a>
   <nav>
     <a href="#how">How it works</a>
     <a href="#words">Words</a>
@@ -30,7 +30,6 @@
     <div class="hero-stage">
       <canvas id="heroCanvas" width="520" height="420"></canvas>
       <p class="hero-caption" id="heroCaption"><b>hello</b> <span>ASL</span></p>
-      <p class="hero-legend"><span class="lg-dot"></span> start <span class="lg-line"></span> movement <span class="lg-arrow">➤</span> end · dark = main hand, light = other hand · seen facing the signer</p>
     </div>
   </section>
 
@@ -88,13 +87,9 @@
 
       <aside class="result-card" id="result">
         <div class="result-empty" id="resEmpty">
-          <p class="label">How to test</p>
-          <ol class="howto" id="howtoList">
-            <li>Choose <b>ASL</b> or <b>PSL</b> above.</li>
-            <li>Switch Input to <b>Camera</b> and press <b>Start camera</b>.</li>
-            <li>Press <b>Record a sign</b>. After 3-2-1, sign one word within 2.5 seconds.</li>
-          </ol>
-          <p class="hint">Not sure what to sign? <a href="#words">Pick a word from the list</a> and watch it slowly first.</p>
+          <p class="re-title">Ready when you are.</p>
+          <p class="re-text">Start the camera, press Record, and sign one word. The answer appears here.</p>
+          <a class="re-link" href="#words">Not sure what to sign? Browse the words ›</a>
         </div>
         <div class="result-full" id="resFull" hidden>
           <p class="label">Predicted</p>
@@ -194,15 +189,9 @@
   <div class="v-story" id="vStory"></div>
   <p class="v-move" id="vMove"></p>
   <div class="v-how"><p class="label">How to sign it</p><div id="vHow"></div></div>
-  <p class="v-note"><span class="lg-dot"></span> start · <span class="lg-arrow">➤</span> end · faint hands show the movement so far. <b>Palm side</b> has a lighter centre and a crease; <b>back of the hand</b> shows knuckles and nails.
-    <b>Facing signer</b> shows the sign as the camera saw it; <b>Mirror</b> flips it so you can copy it like a mirror.
-    Drawn from tracked hand points. <span id="vF1"></span></p>
+  <p class="v-note"><span id="vF1"></span></p>
 </dialog>
 
-<footer class="foot">
-  <span>Group F26-5 · AI2002 Artificial Intelligence · FAST-NUCES Lahore</span>
-  <span class="muted">Shahzaib Saeed · Hammad Mushtaq · Waleed Shahbaz</span>
-</footer>
 
 <script type="module" src="app.js"></script>
 </body>
