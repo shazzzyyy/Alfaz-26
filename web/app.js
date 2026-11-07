@@ -488,28 +488,28 @@ function openViewer(lang, w, color) {
   $("#vLang").textContent = lang === "ASL" ? "American Sign Language" : "Pakistan Sign Language";
   $("#vWord").textContent = w.word;
   $("#vUrdu").textContent = w.urdu || "";
-  $("#vF1").textContent = `Drawn from tracked hand points · model F1 on test data for this word: ${w.test_f1.toFixed(2)}`;
-  // how to sign it
+  // how to sign it: one tidy block (instruction, movement in this clip, footnote + link)
   const P = viewer.pl.P, D = describe(P), how = lang === "ASL" ? HOWTO[w.word] : null;
+  const moveStep = D ? D.steps.find((t) => /^(Move|Keep|Make a small)/.test(t)) : "";
+  const row = (k, v) => `<div class="how-row"><span class="how-k">${k}</span><div class="how-v">${v}</div></div>`;
   let html = "";
   if (how) {
-    html += `<p class="how-main">${how.how}</p>`;
-    html += `<p class="how-src">Common ASL form. Signs can vary between signers. ` +
-      `<a href="https://www.signingsavvy.com/search/${encodeURIComponent(how.search)}" target="_blank" rel="noopener">Watch a person sign it on Signing Savvy ↗</a></p>`;
+    html += row("How to sign it", how.how);
+    if (moveStep) html += row("In this clip", moveStep);
+    html += `<div class="how-foot"><span>Common ASL form · signs can vary · model F1 ${w.test_f1.toFixed(2)}</span>` +
+      `<a class="pill ghost small" href="https://www.signingsavvy.com/search/${encodeURIComponent(how.search)}" target="_blank" rel="noopener">Watch a person sign it ↗</a></div>`;
   } else if (D) {
-    html += `<ol class="how-steps">${D.steps.map((t) => `<li>${t}</li>`).join("")}</ol>`;
-    html += `<p class="how-src">Worked out automatically from this clip's hand points, so treat it as a guide and follow the animation if they disagree. ` +
-      `<a href="https://psl.org.pk/dictionary" target="_blank" rel="noopener">Look it up in the PSL dictionary ↗</a></p>`;
+    html += row("How to sign it", `<ol>${D.steps.map((t) => `<li>${t}</li>`).join("")}</ol>`);
+    html += `<div class="how-foot"><span>Estimated from this clip's hand points · model F1 ${w.test_f1.toFixed(2)}</span>` +
+      `<a class="pill ghost small" href="https://psl.org.pk/dictionary" target="_blank" rel="noopener">PSL dictionary ↗</a></div>`;
   }
   $("#vHow").innerHTML = html;
   // storyboard: key moments of the sign
   viewer.keys = keyFrames(P, 4);
-  const moveText = D ? D.steps.find((t) => /^(Move|Keep|Make a small)/.test(t)) : "";
   $("#vStory").innerHTML = viewer.keys.map((fi, k) =>
     `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}` +
     `${P.frames[fi][P.main] ? ` · ${facing(P.frames[fi][P.main], P.main)}` : ""}</figcaption></figure>`).join("") +
     `<figure class="move"><canvas data-k="move"></canvas><figcaption>${viewer.keys.length + 1}. whole movement</figcaption></figure>`;
-  $("#vMove").textContent = moveText ? `Movement in this clip: ${moveText.charAt(0).toLowerCase()}${moveText.slice(1)}` : "";
   requestAnimationFrame(drawStory);
   $("#vHands").innerHTML = viewer.pl.P.hands === 2
     ? `<b>Two-handed sign.</b> Dark hand = your main hand, light hand = your other hand.`
