@@ -419,7 +419,8 @@ segment($("#wordsSeg"), "lang", buildGrid);
 // ---------- sign viewer: big, slow, scrubbable ----------
 const viewer = { dlg: $("#viewer"), pl: null, color: "#fff", mirror: false };
 function openViewer(lang, w, color) {
-  viewer.pl = player(prepare(w.clip), { speed: 1, hold: 1.2 });
+  const speed = parseFloat(document.querySelector("#vSpeed button.on")?.dataset.speed || "1");   // keep the chosen speed
+  viewer.pl = player(prepare(w.clip), { speed, hold: 1.2 });
   viewer.color = color;
   $("#vLang").textContent = lang === "ASL" ? "American Sign Language" : "Pakistan Sign Language";
   $("#vWord").textContent = w.word;
