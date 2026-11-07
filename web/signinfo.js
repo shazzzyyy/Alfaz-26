@@ -157,4 +157,4 @@ export function facing(pts, slot) {
   if (Math.abs(c) < 0.15 * palm2) return "side";
   return (slot === 0 ? c > 0 : c < 0) ? "palm" : "back";
 }
-export const FACE_TEXT = { palm: "palm facing the camera", back: "back of the hand facing the camera", side: "hand side-on to the camera" };
+export const FACE_TEXT = { palm: "palm facing the camera", back: "back of the hand facing the camera", side: "palm facing sideways" };

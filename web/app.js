@@ -508,7 +508,7 @@ function openViewer(lang, w, color) {
   viewer.keys = keyFrames(P, 4);
   $("#vStory").innerHTML = viewer.keys.map((fi, k) =>
     `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}` +
-    `${P.frames[fi][P.main] ? ` · ${facing(P.frames[fi][P.main], P.main)}` : ""}</figcaption></figure>`).join("") +
+    `${P.frames[fi][P.main] ? ` · ${{ palm: "palm", back: "back", side: "sideways" }[facing(P.frames[fi][P.main], P.main)]}` : ""}</figcaption></figure>`).join("") +
     `<figure class="move"><canvas data-k="move"></canvas><figcaption>${viewer.keys.length + 1}. whole movement</figcaption></figure>`;
   requestAnimationFrame(drawStory);
   $("#vHands").innerHTML = viewer.pl.P.hands === 2
