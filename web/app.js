@@ -431,7 +431,7 @@ new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample();
       const x = (k % cols) * cw, y = Math.floor(k / cols) * ch, m = makeMapper(P.box, cw, ch, 0.2);
       const map = (p) => { const [u, v] = m(p); return [x + u, y + v]; };
       P.frames[fi].forEach((pts) => pts && drawSolidHand(ctx, pts, map, "#ffffff", "#0f0f0f", 0.95));
-      ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px -apple-system, Inter, sans-serif`;
+      ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px Geist Mono, monospace`;
       ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 15 * dpr);
     }
   };
@@ -568,7 +568,7 @@ function drawStory() {
 $("#stats").innerHTML = ["ASL", "PSL"].map((lang) => {
   const L = DATA.languages[lang];
   const pct = (v) => `${(v * 100).toFixed(1)}%`;
-  return `<div class="stat-col reveal"><h3>${lang === "ASL" ? "ASL · 30 signs · tested on new signers" : "PSL · 25 words · tested on a new camera"}</h3>
+  return `<div class="stat-col reveal"><h3>${lang === "ASL" ? "ASL · 30 SIGNS · NEW SIGNERS" : "PSL · 25 WORDS · NEW CAMERA"}</h3>
     <div class="stat-row">
       <div class="stat"><b>${pct(L.test_accuracy)}</b><span>accuracy</span></div>
       <div class="stat"><b>${pct(L.test_top3)}</b><span>right word in top 3</span></div>
