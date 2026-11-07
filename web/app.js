@@ -262,9 +262,8 @@ function playSample() {
 // ----- camera mode: real MediaPipe hand tracking in the browser -----
 const cam = { landmarker: null, stream: null, running: false, rec: null, leftHanded: false };
 
-// MediaPipe labels handedness as if the image were mirrored (selfie view). We pass the
-// camera frame un-mirrored, so its "Left" is the signer's real right hand.
-const realSide = (label) => (label === "Left" ? "right" : "left");
+// Handedness from MediaPipe Tasks (checked with a live test: the right hand is reported as "Right").
+const realSide = (label) => (label === "Right" ? "right" : "left");
 
 // One frame in the training layout: slot 1 = left hand, slot 2 = right hand, (x, y) for 21 points.
 // For left-handed signers we mirror the frame so it looks like right-handed signing,
