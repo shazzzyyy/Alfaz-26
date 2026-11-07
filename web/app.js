@@ -147,15 +147,20 @@ const state = { lang: "ASL", mode: "samples", idx: 0, playing: null };
 const stage = $("#stage"), sc = $("#stageCanvas"), sctx = sc.getContext("2d");
 const tags = [$("#tag1"), $("#tag2"), $("#tag3")];
 const setTag = (n, text, on = true) => { tags[n].querySelector(".tag-text").textContent = text; tags[n].classList.toggle("in", on); };
-const status = (text, done = false) => { $("#statusText").textContent = text; $("#statusPill").classList.toggle("done", done); };
+// status pill: idle (grey dot), busy (spinner), rec (red dot), done (tick), error (red)
+const status = (text, st = "busy") => { $("#statusText").textContent = text; $("#statusPill").dataset.state = st === true ? "done" : st; };
+// right-hand panel shows either the how-to guide or a prediction
+const resultView = (kind) => { $("#resEmpty").hidden = kind !== "guide"; $("#resFull").hidden = kind !== "full"; };
 
 function clearResult(msg = "") {
+  resultView(state.mode === "camera" ? "guide" : "full");
   $("#resWord").textContent = "—"; $("#resWord").classList.remove("unsure");
   $("#resUrdu").textContent = ""; $("#resBar").style.width = "0"; $("#resConf").textContent = "0.00";
   $("#resOthers").innerHTML = ""; $("#resTruth").innerHTML = ""; $("#resNote").textContent = msg;
 }
 
 function showResult(sample) {
+  resultView("full");
   const L = DATA.languages[state.lang];
   const [top, conf] = sample.top3[0];
   const sure = conf >= L.threshold;
@@ -180,7 +185,7 @@ function playSample() {
   $("#clipInfo").textContent = `test clip ${state.idx + 1} / ${L.samples.length}`;
   clearResult();
   tags.forEach((t) => t.classList.remove("in"));
-  status("Reading the sign");
+  status("Reading the sign", "busy");
   const P = prepare(s.clip), pl = player(P);
   let finished = false;
   function tick(t) {
@@ -196,7 +201,7 @@ function playSample() {
     if (!finished && pl.f >= P.n - 1) {
       finished = true; pl.playing = false;
       setTag(2, "Movement captured");
-      setTimeout(() => { status("Done", true); showResult(s); }, 450);
+      setTimeout(() => { status("Done", "done"); showResult(s); }, 450);
     }
     state.playing = requestAnimationFrame(tick);
   }
@@ -237,7 +242,7 @@ async function startCamera() {
     cam.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
     const v = $("#video"); v.srcObject = cam.stream; await v.play();
     stage.classList.remove("off"); $("#recBtn").disabled = false;
-    cam.running = true; status("Show one hand to the camera");
+    cam.running = true; status("Camera on · show your hand", "idle");
     camLoop();
   } catch (e) {
     btn.disabled = false; btn.textContent = "Start camera";
@@ -281,27 +286,37 @@ async function record() {
   clearResult();
   tags[2].classList.remove("in"); tags[1].classList.remove("in");
   $("#recBtn").disabled = true;
-  for (const n of [3, 2, 1]) { status(`Get ready… ${n}`); await wait(700); }
+  const cd = $("#countdown"), bar = $("#recBar"), fill = bar.querySelector("i");
+  for (const n of [3, 2, 1]) {
+    status("Get ready", "busy");
+    cd.textContent = n; cd.classList.remove("show"); void cd.offsetWidth; cd.classList.add("show");
+    await wait(700);
+  }
+  cd.classList.remove("show");
   cam.rec = { on: true, frames: [], withHand: 0 };
-  status("Recording… sign now");
+  status("Recording · sign now", "rec");
+  bar.classList.add("on"); fill.style.transition = "none"; fill.style.width = "0";
+  void fill.offsetWidth; fill.style.transition = `width ${RECORD_MS}ms linear`; fill.style.width = "100%";
   await wait(RECORD_MS);
+  bar.classList.remove("on");
   const rec = cam.rec; cam.rec = null;
   setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
-  status("Reading the sign");
+  status("Reading the sign", "busy");
   try {
     const r = await fetch("api/predict", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ lang: state.lang, frames: rec.frames }) });
     const out = await r.json();
-    if (out.error) { status("Try again", false); $("#resNote").textContent = out.error + " Keep your hand in view while signing."; }
-    else { status("Done", true); showLive(out, rec.withHand); }
+    if (out.error) { status("Try again", "error"); $("#resNote").textContent = out.error + " Keep your hand in view while signing."; }
+    else { status("Done", "done"); showLive(out, rec.withHand); }
   } catch (e) {
-    status("Server not reachable");
+    status("Server not reachable", "error");
     $("#resNote").textContent = "The prediction server is not running. Start it with: python3 backend/server.py, then open http://localhost:8000";
   }
   $("#recBtn").disabled = false;
 }
 
 function showLive(out, nHand) {
+  resultView("full");
   const [top, conf] = out.top3[0];
   const sure = conf >= out.threshold;
   const w = $("#resWord");
@@ -322,11 +337,14 @@ function setMode(mode) {
   const isCam = mode === "camera";
   stage.classList.toggle("camera", isCam);
   $("#nextBtn").hidden = isCam; $("#recBtn").hidden = !isCam; $("#handSeg").hidden = !isCam; $("#clipInfo").textContent = "";
+  state.mode = mode;
   tags.forEach((t) => t.classList.remove("in"));
+  { const [W, H] = fitCanvas(sc); sctx.clearRect(0, 0, W, H); }      // no leftover test-clip drawing
   clearResult();
   if (isCam) {
-    $("#recBtn").disabled = true;
-    if (!cam.running) { stage.classList.add("off"); status("Camera is off"); $("#camBtn").disabled = false; $("#camBtn").textContent = "Start camera"; }
+    $("#recBtn").disabled = !cam.running;
+    if (!cam.running) { stage.classList.add("off"); status("Camera is off", "idle"); $("#camBtn").disabled = false; $("#camBtn").textContent = "Start camera"; }
+    else status("Camera on · show your hand", "idle");
   } else {
     stopCamera(); stage.classList.remove("off");
     playSample();
