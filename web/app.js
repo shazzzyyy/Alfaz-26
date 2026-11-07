@@ -52,16 +52,21 @@ function prepare(clip) {
     return pts.map((_, j) => [win.reduce((s, p) => s + p[j][0], 0) / win.length,
                               win.reduce((s, p) => s + p[j][1], 0) / win.length]);
   }));
-  // main hand = the slot that is visible in more frames
-  const seen = [0, 1].map((h) => frames.filter((f) => f[h]).length);
-  const main = seen[1] > seen[0] ? 1 : 0;
+  // one- or two-handed: a hand counts if it is visible in at least 30% of the frames (raw data, before gap filling)
   const centre = (pts) => [PALM.reduce((s, j) => s + pts[j][0], 0) / 6, PALM.reduce((s, j) => s + pts[j][1], 0) / 6];
+  const present = [0, 1].map((h) => clip.filter((f) => f.slice(h * 42, h * 42 + 42).some((v) => v !== 0)).length / n);
+  const hands = present.filter((p) => p >= 0.3).length || 1;
+  // main hand: the one that moves more (for two-handed signs), otherwise the one seen in more frames
+  const travel = [0, 1].map((h) => { let d = 0, prev = null;
+    for (const f of frames) { if (!f[h]) continue; const c = centre(f[h]); if (prev) d += Math.hypot(c[0] - prev[0], c[1] - prev[1]); prev = c; }
+    return d; });
+  const main = hands === 2 ? (travel[1] > travel[0] ? 1 : 0) : (present[1] > present[0] ? 1 : 0);
   const path = frames.map((f) => (f[main] ? centre(f[main]) : null));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const f of frames) for (const pts of f) if (pts) for (const [x, y] of pts) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  return { frames, path, main, box: { x0, y0, x1, y1 }, n };
+  return { frames, path, main, hands, box: { x0, y0, x1, y1 }, n };
 }
 
 // pose at a fractional frame position (linear blend between neighbouring frames)
@@ -75,11 +80,12 @@ function poseAt(P, f) {
   });
 }
 
-function makeMapper(box, W, H, pad = 0.14) {
+function makeMapper(box, W, H, pad = 0.14, mirror = false) {
   const bw = box.x1 - box.x0 || 1, bh = box.y1 - box.y0 || 1;
   const s = Math.min(W * (1 - 2 * pad) / bw, H * (1 - 2 * pad) / bh);
   const ox = (W - bw * s) / 2, oy = (H - bh * s) / 2;
-  return ([x, y]) => [ox + (x - box.x0) * s, oy + (y - box.y0) * s];
+  return mirror ? ([x, y]) => [ox + (box.x1 - x) * s, oy + (y - box.y0) * s]
+                : ([x, y]) => [ox + (x - box.x0) * s, oy + (y - box.y0) * s];
 }
 
 // A solid, readable hand: filled palm + thick rounded fingers, each finger
@@ -136,7 +142,7 @@ function drawPath(ctx, P, map, color, upto, dpr) {
 
 // draw one moment of a sign: faint start pose, path, then the current pose
 function drawSign(ctx, P, f, W, H, dpr, opt) {
-  const map = makeMapper(P.box, W, H, opt.pad ?? 0.16);
+  const map = makeMapper(P.box, W, H, opt.pad ?? 0.16, opt.mirror);
   if (opt.bgFill) { ctx.fillStyle = opt.bgFill; ctx.fillRect(0, 0, W, H); } else ctx.clearRect(0, 0, W, H);
   const bg = opt.bgFill || opt.bg;
   if (opt.ghost !== false) {
@@ -145,7 +151,7 @@ function drawSign(ctx, P, f, W, H, dpr, opt) {
   }
   if (opt.path !== false) drawPath(ctx, P, map, opt.color, f / Math.max(1, P.n - 1), dpr);
   const pose = poseAt(P, f);
-  pose.forEach((pts, h) => { if (pts && h !== P.main) drawSolidHand(ctx, pts, map, opt.color, bg, 0.55); });
+  pose.forEach((pts, h) => { if (pts && h !== P.main) drawSolidHand(ctx, pts, map, opt.color, bg, 0.42); });
   if (pose[P.main]) drawSolidHand(ctx, pose[P.main], map, opt.color, bg, 1);
 }
 
@@ -392,10 +398,10 @@ function buildGrid(lang) {
   DATA.languages[lang].words.forEach((w, n) => {
     const el = document.createElement("div");
     el.className = "tile";
-    el.innerHTML = `<canvas></canvas><p><b>${w.word}</b><i>F1 ${w.test_f1.toFixed(2)}</i>` +
+    const P = prepare(w.clip), pl = player(P, { hold: 0.7 });
+    el.innerHTML = `<canvas></canvas><p><b>${w.word}</b><span class="chip">${P.hands === 2 ? "2 hands" : "1 hand"}</span><i>F1 ${w.test_f1.toFixed(2)}</i>` +
       `${w.test_f1 < 0.5 ? `<em class="weak">often confused</em>` : ""}${w.urdu ? `<span class="ur">${w.urdu}</span>` : ""}</p>`;
     grid.appendChild(el);
-    const P = prepare(w.clip), pl = player(P, { hold: 0.7 });
     pl.f = (n * 3) % P.n;
     const color = PALETTE[n % PALETTE.length];
     const t = { el, c: el.querySelector("canvas"), P, pl, color, visible: false };
@@ -420,7 +426,7 @@ buildGrid("ASL");
 segment($("#wordsSeg"), "lang", buildGrid);
 
 // ---------- sign viewer: big, slow, scrubbable ----------
-const viewer = { dlg: $("#viewer"), pl: null, color: "#fff" };
+const viewer = { dlg: $("#viewer"), pl: null, color: "#fff", mirror: false };
 function openViewer(lang, w, color) {
   viewer.pl = player(prepare(w.clip), { speed: 1, hold: 1.2 });
   viewer.color = color;
@@ -428,6 +434,9 @@ function openViewer(lang, w, color) {
   $("#vWord").textContent = w.word;
   $("#vUrdu").textContent = w.urdu || "";
   $("#vF1").textContent = `Model F1 on test data for this word: ${w.test_f1.toFixed(2)}.`;
+  $("#vHands").innerHTML = viewer.pl.P.hands === 2
+    ? `<b>Two-handed sign.</b> Dark hand = your main hand, light hand = your other hand.`
+    : `<b>One-handed sign.</b> Use your main hand (right hand if you are right-handed, left if left-handed).`;
   $("#vPlay").textContent = "Pause";
   viewer.dlg.showModal();
 }
@@ -439,6 +448,7 @@ $("#vPlay").onclick = () => {
   $("#vPlay").textContent = pl.playing ? "Pause" : "Play";
 };
 segment($("#vSpeed"), "speed", (s) => { viewer.pl.speed = parseFloat(s); });
+segment($("#vView"), "view", (v) => { viewer.mirror = v === "mirror"; });
 const scrub = $("#vScrub");
 scrub.addEventListener("input", () => {
   const pl = viewer.pl; pl.playing = false; $("#vPlay").textContent = "Play";
@@ -448,7 +458,7 @@ scrub.addEventListener("input", () => {
   if (viewer.dlg.open && viewer.pl) {
     const pl = viewer.pl; pl.step(t);
     const c = $("#vCanvas"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
-    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14 });
+    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14, mirror: viewer.mirror });
     if (pl.playing) scrub.value = Math.round((pl.f / Math.max(1, pl.P.n - 1)) * 1000);
   }
   requestAnimationFrame(viewerTick);

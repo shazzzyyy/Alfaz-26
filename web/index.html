@@ -30,7 +30,7 @@
     <div class="hero-stage">
       <canvas id="heroCanvas" width="520" height="420"></canvas>
       <p class="hero-caption" id="heroCaption"><b>hello</b> <span>ASL</span></p>
-      <p class="hero-legend"><span class="lg-dot"></span> start <span class="lg-line"></span> movement <span class="lg-arrow">➤</span> end · seen facing the signer</p>
+      <p class="hero-legend"><span class="lg-dot"></span> start <span class="lg-line"></span> movement <span class="lg-arrow">➤</span> end · dark = main hand, light = other hand · seen facing the signer</p>
     </div>
   </section>
 
@@ -151,17 +151,23 @@
     </div>
     <button class="v-close" id="vClose" aria-label="Close">✕</button>
   </div>
+  <p class="v-hands" id="vHands"></p>
   <canvas id="vCanvas"></canvas>
   <div class="v-controls">
     <button class="pill" id="vPlay">Pause</button>
     <input type="range" id="vScrub" min="0" max="1000" value="0" aria-label="Position in the sign">
+    <div class="seg" id="vView">
+      <button data-view="facing" class="on">Facing signer</button>
+      <button data-view="mirror">Mirror</button>
+    </div>
     <div class="seg" id="vSpeed">
       <button data-speed="0.5">0.5×</button>
       <button data-speed="1" class="on">1×</button>
     </div>
   </div>
   <p class="v-note"><span class="lg-dot"></span> start · <span class="lg-arrow">➤</span> end · the faint hand is the starting pose.
-    Drawn from tracked hand points, seen facing the signer. <span id="vF1"></span></p>
+    <b>Facing signer</b> shows the sign as the camera saw it; <b>Mirror</b> flips it so you can copy it like a mirror.
+    Drawn from tracked hand points. <span id="vF1"></span></p>
 </dialog>
 
 <footer class="foot">
