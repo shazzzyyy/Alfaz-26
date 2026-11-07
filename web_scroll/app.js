@@ -74,29 +74,67 @@ function fitCanvas(c) {
 
 const wordOf = (lang, w) => DATA.languages[lang].words.find((x) => x.word === w);
 
-// ---------- 1. hero: loops one real ASL clip and one real PSL clip ----------
+// ---------- 1. hero: pinned while you scroll through it ----------
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const progressOf = (el) => { const r = el.getBoundingClientRect(); return clamp(-r.top / (r.height - innerHeight)); };
 {
-  const c = $("#heroCanvas"), ctx = c.getContext("2d"), cap = $("#heroCaption");
-  const seq = [["ASL", "hello"], ["PSL", "assalam-o-alaikum"], ["ASL", "thankyou"], ["PSL", "thankyou"]];
-  let k = 0, i = 0, last = 0, hold = 0;
-  const load = () => {
-    const [lang, w] = seq[k], item = wordOf(lang, w);
+  const c = $("#heroCanvas"), ctx = c.getContext("2d"), cap = $("#heroCaption"), sec = $("#heroScroll");
+  const text = $("#heroText"), pill = $("#heroPill"), pillText = $("#heroPillText"), cta = $("#heroCta"), hint = $("#scrollHint");
+  const htags = ["#h1", "#h2", "#h3", "#h4"].map((q) => $(q));
+  const stage = $("#heroStage");
+  // intro: loops a few real dataset clips; while scrolling: one real PSL test clip and the model's real answer
+  const intro = [["ASL", "hello"], ["PSL", "assalam-o-alaikum"], ["ASL", "thankyou"], ["PSL", "thankyou"]];
+  const focus = DATA.languages.PSL.samples.find((x) => x.true === "thankyou");
+  const [fWord, fConf] = focus.top3[0];
+  const fUrdu = wordOf("PSL", fWord).urdu;
+  let mode = "", k = 0, clip, box, i = 0, last = 0, hold = 0;
+  function useIntro() {
+    const [lang, w] = intro[k], item = wordOf(lang, w);
+    clip = item.clip; box = clipBox(clip); i = 0;
     cap.style.opacity = 0;
     setTimeout(() => {
       cap.innerHTML = `<b>${w}</b>${item.urdu ? ` <span class="ur-inline">${item.urdu}</span>` : ""} <span>${lang}</span>`;
-      cap.style.opacity = 1;
+      if (mode === "intro") cap.style.opacity = 1;
     }, 300);
-    return item.clip;
-  };
-  let clip = load(), box = clipBox(clip);
+  }
   function tick(t) {
+    const p = progressOf(sec);
+    // headline fades to grey and away, like the reference
+    const fade = clamp((p - 0.03) / 0.13);
+    text.style.opacity = 1 - fade;
+    text.style.transform = `translateY(${-40 * fade}px)`;
+    text.querySelector("h1").style.color = fade > 0 ? `rgb(${18 + 150 * fade},${18 + 148 * fade},${18 + 142 * fade})` : "";
+    stage.style.transform = `translateY(${-text.offsetHeight * 0.45 * fade}px)`;
+    hint.style.opacity = p < 0.02 ? 1 : 0;
+    const want = p > 0.1 ? "focus" : "intro";
+    if (want !== mode) {
+      mode = want;
+      if (mode === "intro") { useIntro(); } else { clip = focus.clip; box = clipBox(clip); i = 0; cap.style.opacity = 0; }
+    }
+    pill.classList.toggle("show", p > 0.14);
+    const steps = [0.22, 0.34, 0.46, 0.58];
+    htags.forEach((el, n) => el.classList.toggle("in", p > steps[n]));
+    const done = p > 0.7;
+    pill.classList.toggle("done", done);
+    if (String(done) !== pill.dataset.done) {
+      pill.dataset.done = String(done);
+      pillText.innerHTML = done
+        ? `<b>${fWord}</b> <span class="ur-inline">${fUrdu}</span> <span class="mono muted">${fConf.toFixed(2)}</span>`
+        : "Reading the sign";
+    }
+    cta.classList.toggle("show", done);
+
     const [W, H, dpr] = fitCanvas(c);
     if (t - last > 1000 / FPS) {
       last = t;
       ctx.clearRect(0, 0, W, H);
-      drawFrame(ctx, clip, i, makeMapper(box, W, H), "#121212", 6, 2.2 * dpr);
+      drawFrame(ctx, clip, i, makeMapper(box, W, H, 0.1), "#121212", 6, 2.2 * dpr);
+      if (mode === "focus") htags[2].querySelector(".tag-text").textContent = `Frame ${i + 1} / 64`;
       if (i < clip.length - 1) i++;
-      else if (++hold > FPS * 1.2) { hold = 0; i = 0; k = (k + 1) % seq.length; clip = load(); box = clipBox(clip); }
+      else if (++hold > FPS * 1.2) {
+        hold = 0; i = 0;
+        if (mode === "intro") { k = (k + 1) % intro.length; useIntro(); }
+      }
     }
     requestAnimationFrame(tick);
   }
@@ -267,11 +305,10 @@ $("#recBtn").onclick = record;
 // start the test-clip player when the section first comes into view
 new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));
 
-// ---------- 3. how it works (real PSL test clip) ----------
+// ---------- 3. how it works: pinned stepper (real PSL test clip) ----------
 {
   const s = DATA.languages.PSL.samples.find((x) => x.true === "thankyou");
-  const box = clipBox(s.clip);
-  const mid = Math.floor(s.clip.length / 2);
+  const box = clipBox(s.clip), mid = Math.floor(s.clip.length / 2);
   const drawPoints = () => {
     const c = $("#stepPoints"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
     ctx.clearRect(0, 0, W, H);
@@ -283,19 +320,37 @@ new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample();
     const cols = 4, rows = 2, cw = W / cols, ch = H / rows;
     for (let k = 0; k < 8; k++) {
       const fi = Math.round(k * (s.clip.length - 1) / 7);
-      const x = (k % cols) * cw, y = Math.floor(k / cols) * ch;
-      const map = makeMapper(box, cw, ch, 0.18);
+      const x = (k % cols) * cw, y = Math.floor(k / cols) * ch, map = makeMapper(box, cw, ch, 0.18);
       drawHands(ctx, handsOf(s.clip[fi]), ([a, b]) => { const [u, v] = map([a, b]); return [x + u, y + v]; }, "#ffffff", 0.9, 1.1 * dpr, false);
       ctx.fillStyle = "#666"; ctx.font = `${10 * dpr}px Geist Mono, monospace`;
-      ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 14 * dpr);
+      ctx.fillText(`frame ${fi + 1}`, x + 6 * dpr, y + 14 * dpr);
     }
   };
-  drawPoints(); drawStrip();
-  addEventListener("resize", () => { drawPoints(); drawStrip(); });
-  $("#stepResult").innerHTML =
-    `<span class="w">${s.top3[0][0]}</span>` +
-    s.top3.map(([w, p], i) => `<div class="row${i === 0 ? " top" : ""}"><span>${w}</span><span>${p.toFixed(2)}</span></div>`).join("") +
-    `<div class="row"><span>PSL test clip · actual: ${s.true}</span></div>`;
+  // the actual 84 numbers of that frame (x in white, y in grey)
+  $("#stepNumbers").innerHTML = s.clip[mid].map((v, n) =>
+    `<span style="color:${n % 2 ? "#8a8a8a" : "#fff"}">${v >= 0 ? "+" : ""}${v.toFixed(2)}</span>`).join("");
+  $("#stepBars").innerHTML = s.top3.map(([w, p]) =>
+    `<div class="row">${w} &nbsp; ${p.toFixed(2)}<div><i style="width:${Math.max(1, p * 100)}%"></i></div></div>`).join("");
+  const [w0, p0] = s.top3[0];
+  $("#stepResult").innerHTML = `<span class="w">${w0}</span><span class="u">${wordOf("PSL", w0).urdu || ""}</span>` +
+    `<span class="c">confidence ${p0.toFixed(2)} · actual sign: ${s.true}</span>`;
+  $("#howSrc").textContent = "Real PSL test clip (webcam, never seen in training) · output of the trained BiLSTM";
+  const redraw = () => { drawPoints(); drawStrip(); };
+  redraw(); addEventListener("resize", redraw);
+
+  const sec = $("#how"), steps = [...document.querySelectorAll(".how-step")], fills = [...document.querySelectorAll("#rail b")];
+  let shown = -1;
+  function tick() {
+    const p = progressOf(sec), n = Math.min(2, Math.floor(p * 3));
+    fills.forEach((f, j) => { f.style.height = `${clamp(p * 3 - j) * 100}%`; });
+    if (n !== shown) {
+      shown = n;
+      steps.forEach((el, j) => { el.classList.toggle("on", j === n); el.classList.toggle("past", j < n); });
+      redraw();
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
 }
 
 // ---------- 4. words grid: each tile animates a real training clip ----------
@@ -307,6 +362,7 @@ function buildGrid(lang) {
   DATA.languages[lang].words.forEach((w, n) => {
     const el = document.createElement("div");
     el.className = "tile";
+    el.style.setProperty("--d", n % 5);
     el.innerHTML = `<canvas></canvas><p><b>${w.word}</b><i>F1 ${w.test_f1.toFixed(2)}</i>` +
       `${w.test_f1 < 0.5 ? `<em class="weak">often confused</em>` : ""}${w.urdu ? `<span class="ur">${w.urdu}</span>` : ""}</p>`;
     grid.appendChild(el);
@@ -316,8 +372,10 @@ function buildGrid(lang) {
   });
 }
 const tileObserver = new IntersectionObserver((en) => en.forEach((e) => {
-  const t = tiles.find((x) => x.el === e.target); if (t) t.visible = e.isIntersecting;
-}));
+  const t = tiles.find((x) => x.el === e.target); if (!t) return;
+  t.visible = e.isIntersecting;
+  if (e.isIntersecting) e.target.classList.add("in");
+}), { threshold: 0.12 });
 let tileLast = 0;
 function tileTick(t) {
   if (t - tileLast > 1000 / FPS) {

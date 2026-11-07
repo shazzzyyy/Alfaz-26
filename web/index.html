@@ -23,26 +23,13 @@
 
 <main id="top">
 
-  <!-- 1. hero: pinned while scrolling; labels appear as you scroll -->
-  <section class="hero-scroll" id="heroScroll">
-    <div class="hero-sticky">
-      <div class="hero-text" id="heroText">
-        <h1 class="hero-title">Sign a word.<br>See it read.</h1>
-        <p class="hero-sub">Word-level recognition for American and Pakistan Sign Language, from your webcam.</p>
-      </div>
-      <div class="hero-stage" id="heroStage">
-        <div class="hero-pills">
-          <div class="status-pill" id="heroPill"><span class="spin"></span><span id="heroPillText">Reading the sign</span></div>
-          <a href="#try" class="pill" id="heroCta">Try it yourself</a>
-        </div>
-        <canvas id="heroCanvas"></canvas>
-        <div class="tag hl a" id="h1"><span class="tick">✓</span><span class="tag-text">Hand found · 21 points</span></div>
-        <div class="tag hr b" id="h2"><span class="tick">✓</span><span class="tag-text">84 numbers per frame</span></div>
-        <div class="tag hl c" id="h3"><span class="tick">✓</span><span class="tag-text">Frame 1 / 64</span></div>
-        <div class="tag hr d" id="h4"><span class="tick">✓</span><span class="tag-text">Movement read · BiLSTM</span></div>
-      </div>
-      <p class="hero-caption" id="heroCaption"></p>
-      <p class="scroll-hint" id="scrollHint">Scroll</p>
+  <!-- 1. hero -->
+  <section class="hero">
+    <h1 class="hero-title">Sign a word.<br>See it read.</h1>
+    <p class="hero-sub">Word-level recognition for American and Pakistan Sign Language, from your webcam.</p>
+    <div class="hero-stage">
+      <canvas id="heroCanvas" width="520" height="420"></canvas>
+      <p class="hero-caption" id="heroCaption"><b>hello</b> <span>ASL</span></p>
     </div>
   </section>
 
@@ -101,44 +88,30 @@
     </div>
   </section>
 
-  <!-- 3. how it works: pinned, steps change as you scroll -->
-  <section class="dark how-scroll" id="how">
-    <div class="how-sticky">
-      <h2>How it works.</h2>
-      <p class="sub">No video is classified directly. The hands become points, and a sequence model reads how they move.</p>
-      <div class="rail" id="rail"><i><b></b></i><i><b></b></i><i><b></b></i></div>
-      <div class="how-steps">
-        <div class="how-step on" data-step="0">
+  <!-- 3. how it works -->
+  <section class="dark" id="how">
+    <div class="dark-inner">
+      <h2 class="reveal">How it works.</h2>
+      <p class="sub reveal">No video is classified directly. The hands are turned into points, and a sequence model reads how they move.</p>
+      <div class="steps">
+        <div class="step reveal" style="--d:0">
           <p class="step-n"><span>01</span> — Hand points</p>
-          <div class="pair">
-            <figure><canvas class="panel" id="stepPoints"></canvas><figcaption><b>One frame</b> <i>MediaPipe finds 21 points on each hand.</i></figcaption></figure>
-            <span class="pair-arrow">→</span>
-            <figure><div class="panel numbers" id="stepNumbers"></div><figcaption><b>84 numbers</b> <i>x and y of every point, both hands. Zeros mean that hand is not in view.</i></figcaption></figure>
-          </div>
+          <canvas class="step-canvas" id="stepPoints" width="300" height="220"></canvas>
+          <p class="step-t">MediaPipe finds 21 points on each hand in every frame. We keep x and y: 84 numbers per frame.</p>
         </div>
-        <div class="how-step" data-step="1">
+        <div class="arrow reveal" style="--d:1">→</div>
+        <div class="step reveal" style="--d:2">
           <p class="step-n"><span>02</span> — Read the movement</p>
-          <div class="pair">
-            <figure><canvas class="panel" id="stepStrip"></canvas><figcaption><b>Up to 64 frames</b> <i>the whole sign, in order.</i></figcaption></figure>
-            <span class="pair-arrow">→</span>
-            <figure><div class="panel net">
-              <span class="node">64 × 84</span><span class="link"></span>
-              <span class="node">LSTM ⇄ 128</span><span class="link"></span>
-              <span class="node">LSTM ⇄ 128</span><span class="link"></span>
-              <span class="node">one score per word</span>
-            </div><figcaption><b>Bidirectional LSTM</b> <i>reads the clip forwards and backwards.</i></figcaption></figure>
-          </div>
+          <canvas class="step-canvas" id="stepStrip" width="300" height="220"></canvas>
+          <p class="step-t">Up to 64 frames go through a two-layer bidirectional LSTM that reads the clip forwards and backwards.</p>
         </div>
-        <div class="how-step" data-step="2">
+        <div class="arrow reveal" style="--d:3">→</div>
+        <div class="step reveal" style="--d:4">
           <p class="step-n"><span>03</span> — Word and confidence</p>
-          <div class="pair">
-            <figure><div class="panel bars" id="stepBars"></div><figcaption><b>Scores</b> <i>softmax over every word it knows.</i></figcaption></figure>
-            <span class="pair-arrow">→</span>
-            <figure><div class="panel final" id="stepResult"></div><figcaption><b>Answer</b> <i>below the threshold it asks you to sign again.</i></figcaption></figure>
-          </div>
+          <div class="step-result" id="stepResult"></div>
+          <p class="step-t">The model scores every word it knows. Below a set confidence, it asks you to sign again instead of guessing.</p>
         </div>
       </div>
-      <p class="how-src" id="howSrc"></p>
     </div>
   </section>
 
@@ -166,13 +139,6 @@
     <div class="stats" id="stats"></div>
     <p class="fine reveal">ASL is tested on two new signers and PSL on a new camera (webcam). The PSL words
       mobile_phone, garden and you are often confused. Full evaluation in the Phase 4 report.</p>
-  </section>
-
-  <!-- 6. closing -->
-  <section class="closing">
-    <h2 class="reveal">Sign in ASL.<br>Sign in PSL.</h2>
-    <p class="sub reveal" style="--d:1">Pick a language, open your camera and try a word from the list.</p>
-    <a href="#try" class="pill big reveal" style="--d:2">Try it now</a>
   </section>
 </main>
 
