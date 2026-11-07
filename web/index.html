@@ -11,14 +11,14 @@
 </head>
 <body>
 
-<header class="nav">
+<header class="nav" id="nav">
   <a href="#top" class="brand"><span class="brand-dot"></span>Sign Reader</a>
   <nav>
     <a href="#how">How it works</a>
     <a href="#words">Words</a>
     <a href="#results">Results</a>
-    <a href="#try" class="pill">Try it</a>
   </nav>
+  <a href="#try" class="pill">Try it</a>
 </header>
 
 <main id="top">
@@ -30,6 +30,7 @@
     <div class="hero-stage">
       <canvas id="heroCanvas" width="520" height="420"></canvas>
       <p class="hero-caption" id="heroCaption"><b>hello</b> <span>ASL</span></p>
+      <p class="hero-legend"><span class="lg-dot"></span> start <span class="lg-line"></span> movement <span class="lg-arrow">➤</span> end · seen facing the signer</p>
     </div>
   </section>
 
@@ -121,7 +122,7 @@
       <div class="words-head reveal">
         <div>
           <h2>Words it knows.</h2>
-          <p class="sub">Each tile is a real clip from the training data, drawn from its hand points.</p>
+          <p class="sub">Each tile is a real clip from the training data, drawn from its hand points. Click a word to watch it slowly.</p>
         </div>
         <div class="seg dark-seg" id="wordsSeg">
           <button data-lang="ASL" class="on">ASL · 30</button>
@@ -141,6 +142,27 @@
       mobile_phone, garden and you are often confused. Full evaluation in the Phase 4 report.</p>
   </section>
 </main>
+
+<dialog class="viewer" id="viewer">
+  <div class="viewer-head">
+    <div tabindex="-1" autofocus style="outline:none">
+      <p class="label" id="vLang">ASL</p>
+      <p class="v-word"><span id="vWord">hello</span> <span class="v-urdu" id="vUrdu"></span></p>
+    </div>
+    <button class="v-close" id="vClose" aria-label="Close">✕</button>
+  </div>
+  <canvas id="vCanvas"></canvas>
+  <div class="v-controls">
+    <button class="pill" id="vPlay">Pause</button>
+    <input type="range" id="vScrub" min="0" max="1000" value="0" aria-label="Position in the sign">
+    <div class="seg" id="vSpeed">
+      <button data-speed="0.5">0.5×</button>
+      <button data-speed="1" class="on">1×</button>
+    </div>
+  </div>
+  <p class="v-note"><span class="lg-dot"></span> start · <span class="lg-arrow">➤</span> end · the faint hand is the starting pose.
+    Drawn from tracked hand points, seen facing the signer. <span id="vF1"></span></p>
+</dialog>
 
 <footer class="foot">
   <span>Group F26-5 · AI2002 Artificial Intelligence · FAST-NUCES Lahore</span>

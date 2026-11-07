@@ -5,15 +5,22 @@
 
 const $ = (s) => document.querySelector(s);
 const DATA = await (await fetch("data/demo.json")).json();
-const FPS = 18;
+const FPS = 14;                       // playback speed of the dataset clips
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const wordOf = (lang, w) => DATA.languages[lang].words.find((x) => x.word === w);
 
-// MediaPipe hand: 21 points, these pairs are the bones
+// ======================================================================
+//  Hand geometry. One frame = 84 numbers: hand slot 1 (21 points × x,y),
+//  then hand slot 2. All zeros = that hand was not detected.
+// ======================================================================
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
                [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+const PALM = [0, 1, 5, 9, 13, 17];
+const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
+const FINGER_W = [1.08, 1, 1, 0.94, 0.84];
 
-// ---------- drawing a clip (84 numbers per frame: hand 1 x,y ×21 then hand 2) ----------
-function handsOf(frame) {
-  const hands = [];
+function handsRaw(frame) {
+  const out = [null, null];
   for (let h = 0; h < 2; h++) {
     const pts = [];
     let any = false;
@@ -22,17 +29,50 @@ function handsOf(frame) {
       if (x !== 0 || y !== 0) any = true;
       pts.push([x, y]);
     }
-    if (any) hands.push(pts);
+    if (any) out[h] = pts;
   }
-  return hands;
+  return out;
 }
 
-function clipBox(clip) {
+// Prepare a clip for display only (the model never sees this):
+// fill short detection gaps, smooth jitter, and compute the movement path.
+function prepare(clip) {
+  const raw = clip.map(handsRaw);
+  const n = raw.length;
+  for (let h = 0; h < 2; h++) {                       // hold the last pose over gaps of up to 4 frames
+    let last = null, gap = 0;
+    for (let i = 0; i < n; i++) {
+      if (raw[i][h]) { last = raw[i][h]; gap = 0; }
+      else if (last && ++gap <= 4) raw[i][h] = last;
+    }
+  }
+  const frames = raw.map((f, i) => f.map((pts, h) => {   // 3-frame moving average
+    if (!pts) return null;
+    const win = [raw[i - 1]?.[h], pts, raw[i + 1]?.[h]].filter(Boolean);
+    return pts.map((_, j) => [win.reduce((s, p) => s + p[j][0], 0) / win.length,
+                              win.reduce((s, p) => s + p[j][1], 0) / win.length]);
+  }));
+  // main hand = the slot that is visible in more frames
+  const seen = [0, 1].map((h) => frames.filter((f) => f[h]).length);
+  const main = seen[1] > seen[0] ? 1 : 0;
+  const centre = (pts) => [PALM.reduce((s, j) => s + pts[j][0], 0) / 6, PALM.reduce((s, j) => s + pts[j][1], 0) / 6];
+  const path = frames.map((f) => (f[main] ? centre(f[main]) : null));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const f of clip) for (const hand of handsOf(f)) for (const [x, y] of hand) {
+  for (const f of frames) for (const pts of f) if (pts) for (const [x, y] of pts) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  return { x0, y0, x1, y1 };
+  return { frames, path, main, box: { x0, y0, x1, y1 }, n };
+}
+
+// pose at a fractional frame position (linear blend between neighbouring frames)
+function poseAt(P, f) {
+  const i = Math.min(P.n - 1, Math.floor(f)), j = Math.min(P.n - 1, i + 1), t = f - i;
+  return [0, 1].map((h) => {
+    const a = P.frames[i][h], b = P.frames[j][h];
+    if (!a) return null;
+    if (!b || t === 0) return a;
+    return a.map((p, k) => [p[0] + (b[k][0] - p[0]) * t, p[1] + (b[k][1] - p[1]) * t]);
+  });
 }
 
 function makeMapper(box, W, H, pad = 0.14) {
@@ -42,65 +82,114 @@ function makeMapper(box, W, H, pad = 0.14) {
   return ([x, y]) => [ox + (x - box.x0) * s, oy + (y - box.y0) * s];
 }
 
-function drawHands(ctx, hands, map, color, alpha = 1, width = 2, dots = true) {
-  ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color; ctx.fillStyle = color;
-  ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  for (const pts of hands) {
-    const p = pts.map(map);
-    ctx.beginPath();
-    for (const [a, b] of BONES) { ctx.moveTo(...p[a]); ctx.lineTo(...p[b]); }
-    ctx.stroke();
-    if (dots) for (const [x, y] of p) { ctx.beginPath(); ctx.arc(x, y, width * 1.15, 0, 7); ctx.fill(); }
+// A solid, readable hand: filled palm + thick rounded fingers, each finger
+// outlined in the background colour so overlapping fingers stay separate.
+function drawSolidHand(ctx, pts, map, color, bg, alpha = 1) {
+  const P = pts.map(map);
+  const size = Math.hypot(P[0][0] - P[9][0], P[0][1] - P[9][1]);
+  const w = clamp(size * 0.17, 3, 52);
+  ctx.save();
+  ctx.globalAlpha = alpha; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = w;
+  ctx.beginPath(); PALM.forEach((j, k) => (k ? ctx.lineTo(...P[j]) : ctx.moveTo(...P[j]))); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  for (let f = FINGERS.length - 1; f >= 0; f--) {
+    const chain = FINGERS[f];
+    for (const [col, extra] of [[bg, w * 0.32], [color, 0]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = w * FINGER_W[f] + extra;
+      ctx.beginPath(); ctx.moveTo(...P[chain[0]]); for (const j of chain.slice(1)) ctx.lineTo(...P[j]); ctx.stroke();
+    }
   }
-  ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
-// one frame with a short fading trail behind it
-function drawFrame(ctx, clip, i, map, color, trail = 5, width = 2) {
-  for (let k = trail; k >= 1; k--) {
-    if (i - k < 0) continue;
-    drawHands(ctx, handsOf(clip[i - k]), map, color, 0.10 + 0.05 * (trail - k), width * 0.8, false);
+// thin skeleton with joint dots (used where we want to show the 21 points)
+function drawSkeleton(ctx, pts, map, color, width = 2, dots = true, alpha = 1) {
+  const P = pts.map(map);
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.beginPath(); for (const [a, b] of BONES) { ctx.moveTo(...P[a]); ctx.lineTo(...P[b]); } ctx.stroke();
+  if (dots) for (const [x, y] of P) { ctx.beginPath(); ctx.arc(x, y, width * 1.2, 0, 7); ctx.fill(); }
+  ctx.restore();
+}
+
+// movement path of the main hand: dashed line, start circle, arrow at the end
+function drawPath(ctx, P, map, color, upto, dpr) {
+  const pts = P.path.map((p) => (p ? map(p) : null)).filter(Boolean);
+  if (pts.length < 2) return;
+  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  const line = (alpha, n) => {
+    ctx.globalAlpha = alpha; ctx.lineWidth = 1.6 * dpr; ctx.setLineDash([5 * dpr, 5 * dpr]);
+    ctx.beginPath(); pts.slice(0, n).forEach((p, k) => (k ? ctx.lineTo(...p) : ctx.moveTo(...p))); ctx.stroke();
+  };
+  line(0.28, pts.length);
+  line(0.75, Math.max(1, Math.round(upto * pts.length)));
+  ctx.setLineDash([]); ctx.globalAlpha = 0.85;
+  ctx.lineWidth = 1.6 * dpr; ctx.beginPath(); ctx.arc(...pts[0], 4.5 * dpr, 0, 7); ctx.stroke();      // start
+  const a = pts[pts.length - 2], b = pts[pts.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const s = 7 * dpr;                                                                                       // end arrow
+  ctx.beginPath(); ctx.moveTo(b[0] + Math.cos(ang) * s, b[1] + Math.sin(ang) * s);
+  ctx.lineTo(b[0] + Math.cos(ang + 2.5) * s, b[1] + Math.sin(ang + 2.5) * s);
+  ctx.lineTo(b[0] + Math.cos(ang - 2.5) * s, b[1] + Math.sin(ang - 2.5) * s); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// draw one moment of a sign: faint start pose, path, then the current pose
+function drawSign(ctx, P, f, W, H, dpr, opt) {
+  const map = makeMapper(P.box, W, H, opt.pad ?? 0.16);
+  if (opt.bgFill) { ctx.fillStyle = opt.bgFill; ctx.fillRect(0, 0, W, H); } else ctx.clearRect(0, 0, W, H);
+  const bg = opt.bgFill || opt.bg;
+  if (opt.ghost !== false) {
+    const first = P.frames.find((fr) => fr[P.main]);
+    if (first) drawSolidHand(ctx, first[P.main], map, opt.color, bg, 0.13);
   }
-  drawHands(ctx, handsOf(clip[i]), map, color, 1, width, true);
+  if (opt.path !== false) drawPath(ctx, P, map, opt.color, f / Math.max(1, P.n - 1), dpr);
+  const pose = poseAt(P, f);
+  pose.forEach((pts, h) => { if (pts && h !== P.main) drawSolidHand(ctx, pts, map, opt.color, bg, 0.55); });
+  if (pose[P.main]) drawSolidHand(ctx, pose[P.main], map, opt.color, bg, 1);
 }
 
 function fitCanvas(c) {
   const r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
   const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-  return [w, h, dpr];
+  if (w && h && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
+  return [c.width, c.height, dpr];
 }
 
-const wordOf = (lang, w) => DATA.languages[lang].words.find((x) => x.word === w);
+// A small player: advances through a clip in real time, holds at the end, loops.
+function player(P, { speed = 1, hold = 0.9 } = {}) {
+  return { P, f: 0, speed, hold, held: 0, playing: true, last: null,
+    step(t) {
+      const dt = this.last == null ? 0 : Math.min(0.1, (t - this.last) / 1000); this.last = t;
+      if (!this.playing) return;
+      if (this.f < this.P.n - 1) this.f = Math.min(this.P.n - 1, this.f + dt * FPS * this.speed);
+      else if ((this.held += dt) > this.hold) { this.held = 0; this.f = 0; this.ended = true; }
+    } };
+}
 
-// ---------- 1. hero: loops one real ASL clip and one real PSL clip ----------
+// ---------- 1. hero: real ASL and PSL clips ----------
 {
   const c = $("#heroCanvas"), ctx = c.getContext("2d"), cap = $("#heroCaption");
-  const seq = [["ASL", "hello"], ["PSL", "assalam-o-alaikum"], ["ASL", "thankyou"], ["PSL", "thankyou"]];
-  let k = 0, i = 0, last = 0, hold = 0;
+  c.style.aspectRatio = "520 / 420";
+  const seq = [["ASL", "hello"], ["PSL", "thankyou"], ["ASL", "cow"], ["PSL", "assalam-o-alaikum"]];
+  let k = 0, pl;
   const load = () => {
     const [lang, w] = seq[k], item = wordOf(lang, w);
+    pl = player(prepare(item.clip));
     cap.style.opacity = 0;
     setTimeout(() => {
       cap.innerHTML = `<b>${w}</b>${item.urdu ? ` <span class="ur-inline">${item.urdu}</span>` : ""} <span>${lang}</span>`;
       cap.style.opacity = 1;
-    }, 300);
-    return item.clip;
+    }, 250);
   };
-  let clip = load(), box = clipBox(clip);
-  function tick(t) {
+  load();
+  (function tick(t) {
+    pl.step(t);
+    if (pl.ended) { k = (k + 1) % seq.length; load(); }
     const [W, H, dpr] = fitCanvas(c);
-    if (t - last > 1000 / FPS) {
-      last = t;
-      ctx.clearRect(0, 0, W, H);
-      drawFrame(ctx, clip, i, makeMapper(box, W, H), "#121212", 6, 2.2 * dpr);
-      if (i < clip.length - 1) i++;
-      else if (++hold > FPS * 1.2) { hold = 0; i = 0; k = (k + 1) % seq.length; clip = load(); box = clipBox(clip); }
-    }
+    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#121212", bg: "#f5f4f0", pad: 0.12 });
     requestAnimationFrame(tick);
-  }
-  requestAnimationFrame(tick);
+  })(0);
 }
 
 // ---------- 2. the app ----------
@@ -142,24 +231,22 @@ function playSample() {
   clearResult();
   tags.forEach((t) => t.classList.remove("in"));
   status("Reading the sign");
-  const box = clipBox(s.clip);
-  let i = 0, last = 0;
+  const P = prepare(s.clip), pl = player(P);
+  let finished = false;
   function tick(t) {
+    pl.step(t);
+    const f = finished ? P.n - 1 : pl.f;
     const [W, H, dpr] = fitCanvas(sc);
-    if (t - last > 1000 / FPS) {
-      last = t;
-      sctx.clearRect(0, 0, W, H);
-      drawFrame(sctx, s.clip, i, makeMapper(box, W, H, 0.16), "#121212", 5, 2.4 * dpr);
-      const hands = handsOf(s.clip[i]).length;
-      if (hands && !tags[0].classList.contains("in"))
-        setTag(0, hands === 2 ? "Two hands · 42 points" : "Hand found · 21 points");
-      setTag(1, `Frame ${i + 1} / 64`, i > 2);
-      if (i === s.clip.length - 1) {
-        setTag(2, "Movement captured");
-        setTimeout(() => { status("Done", true); showResult(s); }, 450);
-        return;
-      }
-      i++;
+    drawSign(sctx, P, f, W, H, dpr, { color: "#121212", bg: "#ecebe6", pad: 0.18 });
+    const i = Math.floor(f);
+    const hands = handsRaw(s.clip[i]).filter(Boolean).length;
+    if (hands && !tags[0].classList.contains("in"))
+      setTag(0, hands === 2 ? "Two hands · 42 points" : "Hand found · 21 points");
+    setTag(1, `Frame ${i + 1} / 64`, i > 1);
+    if (!finished && pl.f >= P.n - 1) {
+      finished = true; pl.playing = false;
+      setTag(2, "Movement captured");
+      setTimeout(() => { status("Done", true); showResult(s); }, 450);
     }
     state.playing = requestAnimationFrame(tick);
   }
@@ -205,11 +292,10 @@ function camLoop() {
   if (v.readyState >= 2) {
     const res = cam.landmarker.detectForVideo(v, performance.now());
     const hands = res.landmarks || [];
-    // map normalised camera coords onto the canvas (video is object-fit: cover)
     const vr = v.videoWidth / v.videoHeight, cr = W / H;
     const sw = vr > cr ? H * vr : W, sh = vr > cr ? H : W / vr;
     const ox = (W - sw) / 2, oy = (H - sh) / 2;
-    for (const h of hands) drawHands(sctx, [h.map((p) => [p.x, p.y])], ([x, y]) => [ox + x * sw, oy + y * sh], "#ffffff", 1, 2.2 * dpr);
+    for (const h of hands) drawSkeleton(sctx, h.map((p) => [p.x, p.y]), ([x, y]) => [ox + x * sw, oy + y * sh], "#ffffff", 2.2 * dpr);
     setTag(0, hands.length === 2 ? "Two hands · 42 points" : hands.length === 1 ? "Hand found · 21 points" : "No hand yet", hands.length > 0);
     if (cam.rec) {
       if (hands.length) cam.rec.frames++;
@@ -264,30 +350,29 @@ $("#nextBtn").onclick = () => { state.idx = (state.idx + 1) % DATA.languages[sta
 $("#camBtn").onclick = startCamera;
 $("#recBtn").onclick = record;
 
-// start the test-clip player when the section first comes into view
 new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));
 
 // ---------- 3. how it works (real PSL test clip) ----------
 {
   const s = DATA.languages.PSL.samples.find((x) => x.true === "thankyou");
-  const box = clipBox(s.clip);
-  const mid = Math.floor(s.clip.length / 2);
-  const drawPoints = () => {
+  const P = prepare(s.clip), mid = Math.floor(P.n / 2);
+  const drawPoints = () => {                    // step 01 shows the 21 tracked points on purpose
     const c = $("#stepPoints"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
     ctx.clearRect(0, 0, W, H);
-    drawHands(ctx, handsOf(s.clip[mid]), makeMapper(box, W, H, 0.16), "#ffffff", 1, 1.8 * dpr);
+    const map = makeMapper(P.box, W, H, 0.16);
+    P.frames[mid].forEach((pts) => pts && drawSkeleton(ctx, pts, map, "#ffffff", 1.8 * dpr));
   };
   const drawStrip = () => {
     const c = $("#stepStrip"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
     ctx.clearRect(0, 0, W, H);
     const cols = 4, rows = 2, cw = W / cols, ch = H / rows;
     for (let k = 0; k < 8; k++) {
-      const fi = Math.round(k * (s.clip.length - 1) / 7);
-      const x = (k % cols) * cw, y = Math.floor(k / cols) * ch;
-      const map = makeMapper(box, cw, ch, 0.18);
-      drawHands(ctx, handsOf(s.clip[fi]), ([a, b]) => { const [u, v] = map([a, b]); return [x + u, y + v]; }, "#ffffff", 0.9, 1.1 * dpr, false);
-      ctx.fillStyle = "#666"; ctx.font = `${10 * dpr}px Geist Mono, monospace`;
-      ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 14 * dpr);
+      const fi = Math.round(k * (P.n - 1) / 7);
+      const x = (k % cols) * cw, y = Math.floor(k / cols) * ch, m = makeMapper(P.box, cw, ch, 0.2);
+      const map = (p) => { const [u, v] = m(p); return [x + u, y + v]; };
+      P.frames[fi].forEach((pts) => pts && drawSolidHand(ctx, pts, map, "#ffffff", "#0f0f0f", 0.95));
+      ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px Geist Mono, monospace`;
+      ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 15 * dpr);
     }
   };
   drawPoints(); drawStrip();
@@ -310,7 +395,11 @@ function buildGrid(lang) {
     el.innerHTML = `<canvas></canvas><p><b>${w.word}</b><i>F1 ${w.test_f1.toFixed(2)}</i>` +
       `${w.test_f1 < 0.5 ? `<em class="weak">often confused</em>` : ""}${w.urdu ? `<span class="ur">${w.urdu}</span>` : ""}</p>`;
     grid.appendChild(el);
-    const t = { el, c: el.querySelector("canvas"), clip: w.clip, box: clipBox(w.clip), color: PALETTE[n % PALETTE.length], i: (n * 7) % w.clip.length, visible: false };
+    const P = prepare(w.clip), pl = player(P, { hold: 0.7 });
+    pl.f = (n * 3) % P.n;
+    const color = PALETTE[n % PALETTE.length];
+    const t = { el, c: el.querySelector("canvas"), P, pl, color, visible: false };
+    el.onclick = () => openViewer(lang, w, color);
     tiles.push(t);
     tileObserver.observe(el);
   });
@@ -318,23 +407,52 @@ function buildGrid(lang) {
 const tileObserver = new IntersectionObserver((en) => en.forEach((e) => {
   const t = tiles.find((x) => x.el === e.target); if (t) t.visible = e.isIntersecting;
 }));
-let tileLast = 0;
-function tileTick(t) {
-  if (t - tileLast > 1000 / FPS) {
-    tileLast = t;
-    for (const tile of tiles) {
-      if (!tile.visible) continue;
-      const ctx = tile.c.getContext("2d"), [W, H, dpr] = fitCanvas(tile.c);
-      ctx.fillStyle = tile.color; ctx.fillRect(0, 0, W, H);
-      drawFrame(ctx, tile.clip, tile.i, makeMapper(tile.box, W, H, 0.16), "#141414", 4, 1.6 * dpr);
-      tile.i = (tile.i + 1) % tile.clip.length;
-    }
+(function tileTick(t) {
+  for (const tile of tiles) {
+    if (!tile.visible) continue;
+    tile.pl.step(t);
+    const ctx = tile.c.getContext("2d"), [W, H, dpr] = fitCanvas(tile.c);
+    drawSign(ctx, tile.P, tile.pl.f, W, H, dpr, { color: "#141414", bgFill: tile.color, pad: 0.17 });
   }
   requestAnimationFrame(tileTick);
-}
+})(0);
 buildGrid("ASL");
-requestAnimationFrame(tileTick);
 segment($("#wordsSeg"), "lang", buildGrid);
+
+// ---------- sign viewer: big, slow, scrubbable ----------
+const viewer = { dlg: $("#viewer"), pl: null, color: "#fff" };
+function openViewer(lang, w, color) {
+  viewer.pl = player(prepare(w.clip), { speed: 1, hold: 1.2 });
+  viewer.color = color;
+  $("#vLang").textContent = lang === "ASL" ? "American Sign Language" : "Pakistan Sign Language";
+  $("#vWord").textContent = w.word;
+  $("#vUrdu").textContent = w.urdu || "";
+  $("#vF1").textContent = `Model F1 on test data for this word: ${w.test_f1.toFixed(2)}.`;
+  $("#vPlay").textContent = "Pause";
+  viewer.dlg.showModal();
+}
+$("#vClose").onclick = () => viewer.dlg.close();
+viewer.dlg.addEventListener("click", (e) => { if (e.target === viewer.dlg) viewer.dlg.close(); });
+$("#vPlay").onclick = () => {
+  const pl = viewer.pl; pl.playing = !pl.playing;
+  if (pl.playing && pl.f >= pl.P.n - 1) pl.f = 0;
+  $("#vPlay").textContent = pl.playing ? "Pause" : "Play";
+};
+segment($("#vSpeed"), "speed", (s) => { viewer.pl.speed = parseFloat(s); });
+const scrub = $("#vScrub");
+scrub.addEventListener("input", () => {
+  const pl = viewer.pl; pl.playing = false; $("#vPlay").textContent = "Play";
+  pl.f = (scrub.value / 1000) * (pl.P.n - 1);
+});
+(function viewerTick(t) {
+  if (viewer.dlg.open && viewer.pl) {
+    const pl = viewer.pl; pl.step(t);
+    const c = $("#vCanvas"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
+    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14 });
+    if (pl.playing) scrub.value = Math.round((pl.f / Math.max(1, pl.P.n - 1)) * 1000);
+  }
+  requestAnimationFrame(viewerTick);
+})(0);
 
 // ---------- 5. results (Phase 4 numbers) ----------
 $("#stats").innerHTML = ["ASL", "PSL"].map((lang) => {
