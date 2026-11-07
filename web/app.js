@@ -1,3 +1,4 @@
+import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, handshape } from "./signinfo.js";
 // Sign Reader — frontend demo.
 // Everything shown comes from data/demo.json: real dataset clips and the real
 // outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
@@ -9,65 +10,8 @@ const FPS = 14;                       // playback speed of the dataset clips
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const wordOf = (lang, w) => DATA.languages[lang].words.find((x) => x.word === w);
 
-// ======================================================================
-//  Hand geometry. One frame = 84 numbers: hand slot 1 (21 points × x,y),
-//  then hand slot 2. All zeros = that hand was not detected.
-// ======================================================================
-const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
-               [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
-const PALM = [0, 1, 5, 9, 13, 17];
-const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
 const FINGER_W = [1.08, 1, 1, 0.94, 0.84];
-
-function handsRaw(frame) {
-  const out = [null, null];
-  for (let h = 0; h < 2; h++) {
-    const pts = [];
-    let any = false;
-    for (let i = 0; i < 21; i++) {
-      const x = frame[h * 42 + 2 * i], y = frame[h * 42 + 2 * i + 1];
-      if (x !== 0 || y !== 0) any = true;
-      pts.push([x, y]);
-    }
-    if (any) out[h] = pts;
-  }
-  return out;
-}
-
-// Prepare a clip for display only (the model never sees this):
-// fill short detection gaps, smooth jitter, and compute the movement path.
-function prepare(clip) {
-  const raw = clip.map(handsRaw);
-  const n = raw.length;
-  for (let h = 0; h < 2; h++) {                       // hold the last pose over gaps of up to 4 frames
-    let last = null, gap = 0;
-    for (let i = 0; i < n; i++) {
-      if (raw[i][h]) { last = raw[i][h]; gap = 0; }
-      else if (last && ++gap <= 4) raw[i][h] = last;
-    }
-  }
-  const frames = raw.map((f, i) => f.map((pts, h) => {   // 3-frame moving average
-    if (!pts) return null;
-    const win = [raw[i - 1]?.[h], pts, raw[i + 1]?.[h]].filter(Boolean);
-    return pts.map((_, j) => [win.reduce((s, p) => s + p[j][0], 0) / win.length,
-                              win.reduce((s, p) => s + p[j][1], 0) / win.length]);
-  }));
-  // one- or two-handed: a hand counts if it is visible in at least 30% of the frames (raw data, before gap filling)
-  const centre = (pts) => [PALM.reduce((s, j) => s + pts[j][0], 0) / 6, PALM.reduce((s, j) => s + pts[j][1], 0) / 6];
-  const present = [0, 1].map((h) => clip.filter((f) => f.slice(h * 42, h * 42 + 42).some((v) => v !== 0)).length / n);
-  const hands = present.filter((p) => p >= 0.3).length || 1;
-  // main hand: the one that moves more (for two-handed signs), otherwise the one seen in more frames
-  const travel = [0, 1].map((h) => { let d = 0, prev = null;
-    for (const f of frames) { if (!f[h]) continue; const c = centre(f[h]); if (prev) d += Math.hypot(c[0] - prev[0], c[1] - prev[1]); prev = c; }
-    return d; });
-  const main = hands === 2 ? (travel[1] > travel[0] ? 1 : 0) : (present[1] > present[0] ? 1 : 0);
-  const path = frames.map((f) => (f[main] ? centre(f[main]) : null));
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const f of frames) for (const pts of f) if (pts) for (const [x, y] of pts) {
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-  }
-  return { frames, path, main, hands, box: { x0, y0, x1, y1 }, n };
-}
+const HOWTO = await (await fetch("data/asl_howto.json")).json();
 
 // pose at a fractional frame position (linear blend between neighbouring frames)
 function poseAt(P, f) {
@@ -481,6 +425,24 @@ function openViewer(lang, w, color) {
   $("#vWord").textContent = w.word;
   $("#vUrdu").textContent = w.urdu || "";
   $("#vF1").textContent = `Model F1 on test data for this word: ${w.test_f1.toFixed(2)}.`;
+  // how to sign it
+  const P = viewer.pl.P, D = describe(P), how = lang === "ASL" ? HOWTO[w.word] : null;
+  let html = "";
+  if (how) {
+    html += `<p class="how-main">${how.how}</p>`;
+    html += `<p class="how-src">Common ASL form. Signs can vary between signers. ` +
+      `<a href="https://www.signingsavvy.com/search/${encodeURIComponent(how.search)}" target="_blank" rel="noopener">Watch a person sign it on Signing Savvy ↗</a></p>`;
+  } else if (D) {
+    html += `<ol class="how-steps">${D.steps.map((t) => `<li>${t}</li>`).join("")}</ol>`;
+    html += `<p class="how-src">Worked out automatically from this clip's hand points, so treat it as a guide and follow the animation if they disagree. ` +
+      `<a href="https://psl.org.pk/dictionary" target="_blank" rel="noopener">Look it up in the PSL dictionary ↗</a></p>`;
+  }
+  $("#vHow").innerHTML = html;
+  // storyboard: key moments of the sign
+  viewer.keys = keyFrames(P, 4);
+  $("#vStory").innerHTML = viewer.keys.map((fi, k) =>
+    `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}</figcaption></figure>`).join("");
+  requestAnimationFrame(drawStory);
   $("#vHands").innerHTML = viewer.pl.P.hands === 2
     ? `<b>Two-handed sign.</b> Dark hand = your main hand, light hand = your other hand.`
     : `<b>One-handed sign.</b> Use your main hand (right hand if you are right-handed, left if left-handed).`;
@@ -495,12 +457,22 @@ $("#vPlay").onclick = () => {
   $("#vPlay").textContent = pl.playing ? "Pause" : "Play";
 };
 segment($("#vSpeed"), "speed", (s) => { viewer.pl.speed = parseFloat(s); });
-segment($("#vView"), "view", (v) => { viewer.mirror = v === "mirror"; });
+segment($("#vView"), "view", (v) => { viewer.mirror = v === "mirror"; drawStory(); });
 const scrub = $("#vScrub");
 scrub.addEventListener("input", () => {
   const pl = viewer.pl; pl.playing = false; $("#vPlay").textContent = "Play";
   pl.f = (scrub.value / 1000) * (pl.P.n - 1);
 });
+function drawStory() {
+  const P = viewer.pl.P;
+  document.querySelectorAll("#vStory canvas").forEach((c) => {
+    const fi = viewer.keys[+c.dataset.k], ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
+    const map = makeMapper(P.box, W, H, 0.12, viewer.mirror);
+    ctx.fillStyle = viewer.color; ctx.fillRect(0, 0, W, H);
+    P.frames[fi].forEach((pts, h) => pts && h !== P.main && drawSolidHand(ctx, pts, map, "#141414", viewer.color, 0.42));
+    if (P.frames[fi][P.main]) drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 1);
+  });
+}
 (function viewerTick(t) {
   if (viewer.dlg.open && viewer.pl) {
     const pl = viewer.pl; pl.step(t);
