@@ -194,9 +194,13 @@ const setTag = (n, text, on = true) => { tags[n].querySelector(".tag-text").text
 const status = (text, st = "busy") => { $("#statusText").textContent = text; $("#statusPill").dataset.state = st === true ? "done" : st; };
 // right-hand panel shows either the how-to guide or a prediction
 const resultView = (kind) => { $("#resEmpty").hidden = kind !== "guide"; $("#resFull").hidden = kind !== "full"; };
+// in upload mode the "guide" text talks about videos instead of the camera
 
 function clearResult(msg = "") {
-  resultView(state.mode === "camera" ? "guide" : "full");
+  resultView(state.mode === "samples" ? "full" : "guide");
+  $(".re-text").textContent = state.mode === "upload"
+    ? "Upload a short video of one sign. The answer appears here."
+    : "Start the camera, press Record, and sign one word. The answer appears here.";
   $("#resWord").textContent = "—"; $("#resWord").classList.remove("unsure");
   $("#resUrdu").textContent = ""; $("#resBar").style.width = "0"; $("#resConf").textContent = "0.00";
   $("#resOthers").innerHTML = ""; $("#resTruth").innerHTML = ""; $("#resNote").textContent = msg;
@@ -271,18 +275,25 @@ function frameVector(res) {
   });
   return v;
 }
+async function ensureLandmarker() {
+  if (cam.landmarker) return cam.landmarker;
+  const { HandLandmarker, FilesetResolver } = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const files = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  cam.landmarker = await HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
+    runningMode: "VIDEO", numHands: 2,
+  });
+  return cam.landmarker;
+}
+// MediaPipe in VIDEO mode needs ever-increasing timestamps, shared by camera and upload
+let lastTs = 0;
+const nextTs = () => (lastTs = Math.max(lastTs + 1, performance.now()));
+
 async function startCamera() {
   const btn = $("#camBtn");
   btn.disabled = true; btn.textContent = "Loading hand tracker…";
   try {
-    if (!cam.landmarker) {
-      const { HandLandmarker, FilesetResolver } = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-      const files = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-      cam.landmarker = await HandLandmarker.createFromOptions(files, {
-        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
-        runningMode: "VIDEO", numHands: 2,
-      });
-    }
+    await ensureLandmarker();
     cam.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
     const v = $("#video"); v.srcObject = cam.stream; await v.play();
     stage.classList.remove("off"); $("#recBtn").disabled = false;
@@ -290,7 +301,7 @@ async function startCamera() {
     camLoop();
   } catch (e) {
     btn.disabled = false; btn.textContent = "Start camera";
-    stage.querySelector(".stage-empty p").textContent = "Could not start the camera: " + e.message;
+    stage.querySelector("#stageEmpty .se-text").textContent = "Could not start the camera: " + e.message;
   }
 }
 
@@ -306,7 +317,7 @@ function camLoop() {
   const [W, H, dpr] = fitCanvas(sc);
   sctx.clearRect(0, 0, W, H);
   if (v.readyState >= 2) {
-    const res = cam.landmarker.detectForVideo(v, performance.now());
+    const res = cam.landmarker.detectForVideo(v, nextTs());
     const hands = res.landmarks || [];
     const vr = v.videoWidth / v.videoHeight, cr = W / H;
     const sw = vr > cr ? H * vr : W, sh = vr > cr ? H : W / vr;
@@ -345,19 +356,65 @@ async function record() {
   bar.classList.remove("on");
   const rec = cam.rec; cam.rec = null;
   setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
+  await predictFrames(rec.frames, rec.withHand);
+  $("#recBtn").disabled = false;
+}
+
+async function predictFrames(frames, withHand) {
   status("Reading the sign", "busy");
   try {
     const r = await fetch("api/predict", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lang: state.lang, frames: rec.frames }) });
+      body: JSON.stringify({ lang: state.lang, frames }) });
     const out = await r.json();
     if (out.error) { status("Try again", "error"); $("#resNote").textContent = out.error + " Keep your hand in view while signing."; }
-    else { status("Done", "done"); showLive(out, rec.withHand); }
+    else { status("Done", "done"); showLive(out, withHand); }
   } catch (e) {
     status("Server not reachable", "error");
     $("#resNote").textContent = "The prediction server is not running. Start it with: python3 backend/server.py, then open http://localhost:8000";
   }
-  $("#recBtn").disabled = false;
 }
+
+// ----- upload mode: read a video file frame by frame in the browser -----
+const MAX_SECONDS = 8, STEP = 1 / 30;
+const seekTo = (v, t) => new Promise((r) => { v.addEventListener("seeked", r, { once: true }); v.currentTime = t; });
+
+async function processUpload(file) {
+  if (!file || !file.type.startsWith("video/")) { status("Please choose a video file", "error"); return; }
+  const token = state.token;
+  clearResult(); tags.forEach((t) => t.classList.remove("in"));
+  $("#againBtn").hidden = true;
+  status("Loading hand tracker", "busy");
+  try { await ensureLandmarker(); } catch (e) { status("Could not load the hand tracker", "error"); return; }
+  const v = $("#video");
+  v.srcObject = null; v.src = URL.createObjectURL(file); v.muted = true;
+  await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("This video format cannot be read by the browser.")); }).catch((e) => { status("Cannot read video", "error"); $("#resNote").textContent = e.message; });
+  if (state.token !== token || !v.duration) return;
+  stage.classList.remove("off"); stage.classList.add("uploaded");
+  const end = Math.min(v.duration, MAX_SECONDS);
+  if (v.duration > MAX_SECONDS) $("#resNote").textContent = `Only the first ${MAX_SECONDS} seconds are used.`;
+  const frames = []; let withHand = 0;
+  for (let t = 0; t < end; t += STEP) {
+    if (state.token !== token) return;                     // user switched mode or picked another file
+    await seekTo(v, t);
+    const res = cam.landmarker.detectForVideo(v, nextTs());
+    frames.push(frameVector(res));
+    const hands = res.landmarks || [];
+    if (hands.length) withHand++;
+    const [W, H, dpr] = fitCanvas(sc);
+    sctx.clearRect(0, 0, W, H);
+    const vr = v.videoWidth / v.videoHeight, cr = W / H;
+    const sw = vr > cr ? H * vr : W, sh = vr > cr ? H : W / vr, ox = (W - sw) / 2, oy = (H - sh) / 2;
+    for (const hd of hands) drawSkeleton(sctx, hd.map((p) => [p.x, p.y]), ([x, y]) => [ox + x * sw, oy + y * sh], "#ffffff", 2.2 * dpr);
+    if (hands.length) setTag(0, hands.length === 2 ? "Both hands · 42 points" : "Hand found · 21 points");
+    setTag(1, `Frame ${frames.length} · ${Math.round((t / end) * 100)}%`, true);
+    status("Reading the video", "busy");
+  }
+  setTag(2, withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
+  await predictFrames(frames, withHand);
+  $("#againBtn").hidden = false;
+}
+
+function openFilePicker() { $("#fileIn").value = ""; $("#fileIn").click(); }
 
 function showLive(out, nHand) {
   resultView("full");
@@ -379,13 +436,21 @@ function setMode(mode) {
   state.mode = mode;
   state.token = (state.token || 0) + 1;
   cancelAnimationFrame(state.playing);
-  const isCam = mode === "camera";
+  const isCam = mode === "camera", isUp = mode === "upload";
   stage.classList.toggle("camera", isCam);
-  $("#nextBtn").hidden = isCam; $("#recBtn").hidden = !isCam; $("#handSeg").hidden = !isCam; $("#clipInfo").textContent = "";
-  state.mode = mode;
+  stage.classList.toggle("upload", isUp);
+  stage.classList.remove("uploaded");
+  $("#nextBtn").hidden = isCam || isUp; $("#recBtn").hidden = !isCam; $("#handSeg").hidden = !(isCam || isUp);
+  $("#againBtn").hidden = true; $("#clipInfo").textContent = "";
   tags.forEach((t) => t.classList.remove("in"));
-  { const [W, H] = fitCanvas(sc); sctx.clearRect(0, 0, W, H); }      // no leftover test-clip drawing
+  { const [W, H] = fitCanvas(sc); sctx.clearRect(0, 0, W, H); }      // no leftover drawing
   clearResult();
+  if (isUp) {
+    stopCamera();
+    const v = $("#video"); v.removeAttribute("src"); v.load();
+    status("Waiting for a video", "idle");
+    return;
+  }
   if (isCam) {
     $("#recBtn").disabled = !cam.running;
     if (!cam.running) { stage.classList.add("off"); status("Camera is off", "idle"); $("#camBtn").disabled = false; $("#camBtn").textContent = "Start camera"; }
@@ -408,6 +473,13 @@ segment($("#modeSeg"), "mode", setMode);
 $("#nextBtn").onclick = () => { state.idx = (state.idx + 1) % DATA.languages[state.lang].samples.length; playSample(); };
 $("#camBtn").onclick = startCamera;
 $("#recBtn").onclick = record;
+$("#fileBtn").onclick = openFilePicker;
+$("#againBtn").onclick = () => { setMode("upload"); openFilePicker(); };
+$("#fileIn").onchange = (e) => processUpload(e.target.files[0]);
+{ const drop = $("#uploadDrop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); processUpload(e.dataTransfer.files[0]); }); }
 segment($("#handSeg"), "hand", (h) => { cam.leftHanded = h === "left"; });
 
 new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));

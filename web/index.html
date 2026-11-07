@@ -50,6 +50,7 @@
           <div class="seg" id="modeSeg">
             <button data-mode="samples" class="on">Test clips</button>
             <button data-mode="camera">Camera</button>
+            <button data-mode="upload">Upload</button>
           </div></div>
       </div>
     </div>
@@ -67,6 +68,13 @@
               <p class="se-text">Hand tracking runs in your browser. The video never leaves your computer; only the hand points of a recorded sign are sent to the model.</p>
               <button class="pill big" id="camBtn">Start camera</button>
             </div>
+            <div class="stage-empty upload-drop" id="uploadDrop">
+              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+              <p class="se-title">Upload a short video</p>
+              <p class="se-text">One sign, 1 to 8 seconds, hands clearly in view. Drop it here or choose a file. The video stays in your browser; only the hand points are sent to the model.</p>
+              <button class="pill big" id="fileBtn">Choose video</button>
+              <input type="file" id="fileIn" accept="video/*" hidden>
+            </div>
             <div class="countdown" id="countdown"></div>
             <div class="rec-bar" id="recBar"><i></i></div>
           </div>
@@ -77,6 +85,7 @@
         <div class="stage-actions">
           <button class="pill big" id="nextBtn">Next clip →</button>
           <button class="pill big rec" id="recBtn" hidden><span class="rec-dot"></span>Record a sign</button>
+          <button class="pill big" id="againBtn" hidden>Choose another video</button>
           <div class="seg small" id="handSeg" hidden>
             <button data-hand="right" class="on">Right-handed</button>
             <button data-hand="left">Left-handed</button>
