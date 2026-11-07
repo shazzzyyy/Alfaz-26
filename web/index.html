@@ -177,7 +177,7 @@
     <button class="v-close" id="vClose" aria-label="Close">✕</button>
   </div>
   <p class="v-hands" id="vHands"></p>
-  <canvas id="vCanvas"></canvas>
+  <div class="v-canvas-wrap"><canvas id="vCanvas"></canvas><span class="v-face" id="vFace"></span></div>
   <div class="v-controls">
     <button class="pill" id="vPlay">Pause</button>
     <input type="range" id="vScrub" min="0" max="1000" value="0" aria-label="Position in the sign">
@@ -194,7 +194,7 @@
   <div class="v-story" id="vStory"></div>
   <p class="v-move" id="vMove"></p>
   <div class="v-how"><p class="label">How to sign it</p><div id="vHow"></div></div>
-  <p class="v-note"><span class="lg-dot"></span> start · <span class="lg-arrow">➤</span> end · the faint hand is the starting pose.
+  <p class="v-note"><span class="lg-dot"></span> start · <span class="lg-arrow">➤</span> end · faint hands show the movement so far. <b>Palm side</b> has a lighter centre and a crease; <b>back of the hand</b> shows knuckles and nails.
     <b>Facing signer</b> shows the sign as the camera saw it; <b>Mirror</b> flips it so you can copy it like a mirror.
     Drawn from tracked hand points. <span id="vF1"></span></p>
 </dialog>

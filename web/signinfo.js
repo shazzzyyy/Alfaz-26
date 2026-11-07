@@ -146,3 +146,15 @@ export function keyFrames(P, k = 4) {
   }
   return [...new Set(out)];
 }
+
+// Which side of the hand faces the camera, from the order of the wrist, index knuckle and
+// little-finger knuckle (2D, no depth needed). Checked on signs with a known answer:
+// bye/hello -> palm; please/happy/sad/thank you -> back. Slot 0 = hand slot 1, slot 1 = hand slot 2.
+export function facing(pts, slot) {
+  const a = [pts[5][0] - pts[0][0], pts[5][1] - pts[0][1]], b = [pts[17][0] - pts[0][0], pts[17][1] - pts[0][1]];
+  const c = a[0] * b[1] - a[1] * b[0];
+  const palm2 = (pts[9][0] - pts[0][0]) ** 2 + (pts[9][1] - pts[0][1]) ** 2;
+  if (Math.abs(c) < 0.15 * palm2) return "side";
+  return (slot === 0 ? c > 0 : c < 0) ? "palm" : "back";
+}
+export const FACE_TEXT = { palm: "palm facing the camera", back: "back of the hand facing the camera", side: "hand side-on to the camera" };

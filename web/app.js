@@ -1,4 +1,4 @@
-import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, handshape } from "./signinfo.js";
+import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, handshape, facing, FACE_TEXT } from "./signinfo.js";
 // Sign Reader — frontend demo.
 // Everything shown comes from data/demo.json: real dataset clips and the real
 // outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
@@ -34,20 +34,54 @@ function makeMapper(box, W, H, pad = 0.14, mirror = false) {
 
 // A solid, readable hand: filled palm + thick rounded fingers, each finger
 // outlined in the background colour so overlapping fingers stay separate.
-function drawSolidHand(ctx, pts, map, color, bg, alpha = 1) {
+// mix two hex colours (t = share of b)
+function mix(a, b, t) {
+  const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [x, y] = [p(a), p(b)];
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",")})`;
+}
+
+// A solid, readable hand: rounded palm, fingers that taper towards the tips, each finger outlined in
+// the background colour so overlapping fingers stay separate. face = "palm" adds a lighter palm with a
+// crease; face = "back" adds knuckles and nails; "side"/null adds no detail.
+function drawSolidHand(ctx, pts, map, color, bg, alpha = 1, face = null) {
   const P = pts.map(map);
   const size = Math.hypot(P[0][0] - P[9][0], P[0][1] - P[9][1]);
-  const w = clamp(size * 0.17, 3, 52);
+  const w = clamp(size * 0.18, 3, 54);
+  const detail = mix(color, bg, 0.42);
   ctx.save();
   ctx.globalAlpha = alpha; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = w;
+  // palm
+  ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = w * 1.05;
   ctx.beginPath(); PALM.forEach((j, k) => (k ? ctx.lineTo(...P[j]) : ctx.moveTo(...P[j]))); ctx.closePath();
   ctx.fill(); ctx.stroke();
+  // fingers, little finger first so the thumb and index sit on top; each segment a bit thinner than the last
   for (let f = FINGERS.length - 1; f >= 0; f--) {
     const chain = FINGERS[f];
-    for (const [col, extra] of [[bg, w * 0.32], [color, 0]]) {
-      ctx.strokeStyle = col; ctx.lineWidth = w * FINGER_W[f] + extra;
-      ctx.beginPath(); ctx.moveTo(...P[chain[0]]); for (const j of chain.slice(1)) ctx.lineTo(...P[j]); ctx.stroke();
+    for (const [col, extra] of [[bg, w * 0.3], [color, 0]]) {
+      ctx.strokeStyle = col;
+      for (let k = 0; k < chain.length - 1; k++) {
+        ctx.lineWidth = w * FINGER_W[f] * (1 - 0.09 * k) + extra;
+        ctx.beginPath(); ctx.moveTo(...P[chain[k]]); ctx.lineTo(...P[chain[k + 1]]); ctx.stroke();
+      }
+    }
+  }
+  if (face === "palm" && alpha > 0.5) {
+    // lighter centre of the palm and the thumb crease
+    const c = PALM.reduce((s, j) => [s[0] + P[j][0] / 6, s[1] + P[j][1] / 6], [0, 0]);
+    ctx.fillStyle = detail; ctx.globalAlpha = alpha * 0.55;
+    ctx.beginPath(); ctx.ellipse(c[0], c[1], size * 0.26, size * 0.2, Math.atan2(P[9][1] - P[0][1], P[9][0] - P[0][0]), 0, 7); ctx.fill();
+    ctx.globalAlpha = alpha; ctx.strokeStyle = detail; ctx.lineWidth = Math.max(1, w * 0.14);
+    const m1 = [(P[1][0] + P[5][0]) / 2, (P[1][1] + P[5][1]) / 2];
+    ctx.beginPath(); ctx.moveTo(...m1); ctx.quadraticCurveTo(c[0], c[1], (P[0][0] * 2 + P[17][0]) / 3, (P[0][1] * 2 + P[17][1]) / 3); ctx.stroke();
+  } else if (face === "back" && alpha > 0.5) {
+    // knuckles and nails
+    ctx.fillStyle = detail;
+    for (const j of [5, 9, 13, 17]) { ctx.beginPath(); ctx.arc(...P[j], w * 0.2, 0, 7); ctx.fill(); }
+    for (const [d, t] of [[3, 4], [7, 8], [11, 12], [15, 16], [19, 20]]) {
+      const ang = Math.atan2(P[t][1] - P[d][1], P[t][0] - P[d][0]);
+      ctx.save(); ctx.translate(P[t][0] - Math.cos(ang) * w * 0.12, P[t][1] - Math.sin(ang) * w * 0.12); ctx.rotate(ang);
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.26, w * 0.2, 0, 0, 7); ctx.fill(); ctx.restore();
     }
   }
   ctx.restore();
@@ -93,10 +127,19 @@ function drawSign(ctx, P, f, W, H, dpr, opt) {
     const first = P.frames.find((fr) => fr[P.main]);
     if (first) drawSolidHand(ctx, first[P.main], map, opt.color, bg, 0.13);
   }
+  if (opt.trail) {
+    // movement so far: earlier poses of the main hand, fading in as they get closer to now
+    const upto = Math.floor(f), step = Math.max(1, Math.round(P.n / 6));
+    for (let i = 0; i < upto; i += step) {
+      const pts = P.frames[i][P.main];
+      if (pts) drawSolidHand(ctx, pts, map, opt.color, bg, 0.05 + 0.12 * (i / Math.max(1, upto)));
+    }
+  }
   if (opt.path !== false) drawPath(ctx, P, map, opt.color, f / Math.max(1, P.n - 1), dpr);
   const pose = poseAt(P, f);
-  pose.forEach((pts, h) => { if (pts && h !== P.main) drawSolidHand(ctx, pts, map, opt.color, bg, 0.42); });
-  if (pose[P.main]) drawSolidHand(ctx, pose[P.main], map, opt.color, bg, 1);
+  const det = opt.detail !== false;
+  pose.forEach((pts, h) => { if (pts && h !== P.main) drawSolidHand(ctx, pts, map, opt.color, bg, 0.42, det ? facing(pts, h) : null); });
+  if (pose[P.main]) drawSolidHand(ctx, pose[P.main], map, opt.color, bg, 1, det ? facing(pose[P.main], P.main) : null);
 }
 
 function fitCanvas(c) {
@@ -461,7 +504,8 @@ function openViewer(lang, w, color) {
   viewer.keys = keyFrames(P, 4);
   const moveText = D ? D.steps.find((t) => /^(Move|Keep|Make a small)/.test(t)) : "";
   $("#vStory").innerHTML = viewer.keys.map((fi, k) =>
-    `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}</figcaption></figure>`).join("") +
+    `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}` +
+    `${P.frames[fi][P.main] ? ` · ${facing(P.frames[fi][P.main], P.main)}` : ""}</figcaption></figure>`).join("") +
     `<figure class="move"><canvas data-k="move"></canvas><figcaption>${viewer.keys.length + 1}. whole movement</figcaption></figure>`;
   $("#vMove").textContent = moveText ? `Movement in this clip: ${moveText.charAt(0).toLowerCase()}${moveText.slice(1)}` : "";
   requestAnimationFrame(drawStory);
@@ -502,15 +546,17 @@ function drawStory() {
       return;
     }
     const fi = viewer.keys[+c.dataset.k];
-    P.frames[fi].forEach((pts, h) => pts && h !== P.main && drawSolidHand(ctx, pts, map, "#141414", viewer.color, 0.42));
-    if (P.frames[fi][P.main]) drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 1);
+    P.frames[fi].forEach((pts, h) => pts && h !== P.main && drawSolidHand(ctx, pts, map, "#141414", viewer.color, 0.42, facing(pts, h)));
+    if (P.frames[fi][P.main]) drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 1, facing(P.frames[fi][P.main], P.main));
   });
 }
 (function viewerTick(t) {
   if (viewer.dlg.open && viewer.pl) {
     const pl = viewer.pl; pl.step(t);
     const c = $("#vCanvas"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
-    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14, mirror: viewer.mirror });
+    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14, mirror: viewer.mirror, trail: true });
+    const cur = poseAt(pl.P, pl.f)[pl.P.main];
+    if (cur) { const fc = facing(cur, pl.P.main); const el = $("#vFace"); el.textContent = FACE_TEXT[fc]; el.dataset.face = fc; }
     if (pl.playing) scrub.value = Math.round((pl.f / Math.max(1, pl.P.n - 1)) * 1000);
   }
   requestAnimationFrame(viewerTick);

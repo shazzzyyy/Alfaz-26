@@ -317,3 +317,10 @@ h2 { font-size: clamp(34px, 4.4vw, 52px); }
 .result-card .label.sm { margin-top: 28px; margin-bottom: 4px; }
 .result-card .conf { margin-top: 14px; }
 .stage-wrap:has(.stage.off) .tag { display: none; }
+
+.v-canvas-wrap { position: relative; }
+.v-face { position: absolute; left: 12px; top: 26px; background: rgba(255,255,255,.88); border-radius: 999px; padding: 5px 12px;
+  font-size: 13.5px; font-weight: 500; }
+.v-face::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: #8a8a8a; }
+.v-face[data-face="palm"]::before { background: #2f8f4e; }
+.v-face[data-face="back"]::before { background: #3b6fe0; }
