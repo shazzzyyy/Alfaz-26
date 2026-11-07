@@ -440,8 +440,11 @@ function openViewer(lang, w, color) {
   $("#vHow").innerHTML = html;
   // storyboard: key moments of the sign
   viewer.keys = keyFrames(P, 4);
+  const moveText = D ? D.steps.find((t) => /^(Move|Keep|Make a small)/.test(t)) : "";
   $("#vStory").innerHTML = viewer.keys.map((fi, k) =>
-    `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}</figcaption></figure>`).join("");
+    `<figure><canvas data-k="${k}"></canvas><figcaption>${k + 1}. ${k === 0 ? "start" : k === viewer.keys.length - 1 ? "end" : "then"}</figcaption></figure>`).join("") +
+    `<figure class="move"><canvas data-k="move"></canvas><figcaption>${viewer.keys.length + 1}. whole movement</figcaption></figure>`;
+  $("#vMove").textContent = moveText ? `Movement in this clip: ${moveText.charAt(0).toLowerCase()}${moveText.slice(1)}` : "";
   requestAnimationFrame(drawStory);
   $("#vHands").innerHTML = viewer.pl.P.hands === 2
     ? `<b>Two-handed sign.</b> Dark hand = your main hand, light hand = your other hand.`
@@ -466,9 +469,20 @@ scrub.addEventListener("input", () => {
 function drawStory() {
   const P = viewer.pl.P;
   document.querySelectorAll("#vStory canvas").forEach((c) => {
-    const fi = viewer.keys[+c.dataset.k], ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
+    const ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
     const map = makeMapper(P.box, W, H, 0.12, viewer.mirror);
     ctx.fillStyle = viewer.color; ctx.fillRect(0, 0, W, H);
+    if (c.dataset.k === "move") {
+      // whole movement: the main hand's poses through the clip, faint (early) to solid (end), plus the path
+      const idx = P.frames.map((f, i) => (f[P.main] ? i : -1)).filter((i) => i >= 0);
+      const step = Math.max(1, Math.round(idx.length / 7));
+      const pick = idx.filter((_, j) => j % step === 0 && j < idx.length - 1);
+      pick.forEach((fi, j) => drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 0.1 + 0.3 * (j / Math.max(1, pick.length))));
+      drawSolidHand(ctx, P.frames[idx[idx.length - 1]][P.main], map, "#141414", viewer.color, 1);
+      drawPath(ctx, P, map, "#141414", 1, dpr);
+      return;
+    }
+    const fi = viewer.keys[+c.dataset.k];
     P.frames[fi].forEach((pts, h) => pts && h !== P.main && drawSolidHand(ctx, pts, map, "#141414", viewer.color, 0.42));
     if (P.frames[fi][P.main]) drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 1);
   });
