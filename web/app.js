@@ -1,7 +1,7 @@
 // Sign Reader — frontend demo.
 // Everything shown comes from data/demo.json: real dataset clips and the real
 // outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
-// tracking only; the live model connection is the next step.
+// tracking in the browser; recorded signs are sent to backend/server.py for prediction.
 
 const $ = (s) => document.querySelector(s);
 const DATA = await (await fetch("data/demo.json")).json();
@@ -260,7 +260,25 @@ function playSample() {
 }
 
 // ----- camera mode: real MediaPipe hand tracking in the browser -----
-const cam = { landmarker: null, stream: null, running: false, rec: null };
+const cam = { landmarker: null, stream: null, running: false, rec: null, leftHanded: false };
+
+// MediaPipe labels handedness as if the image were mirrored (selfie view). We pass the
+// camera frame un-mirrored, so its "Left" is the signer's real right hand.
+const realSide = (label) => (label === "Left" ? "right" : "left");
+
+// One frame in the training layout: slot 1 = left hand, slot 2 = right hand, (x, y) for 21 points.
+// For left-handed signers we mirror the frame so it looks like right-handed signing,
+// because the training data is mostly right-handed.
+function frameVector(res) {
+  const v = new Array(84).fill(0);
+  (res.landmarks || []).forEach((pts, k) => {
+    let side = realSide(res.handedness?.[k]?.[0]?.categoryName);
+    if (cam.leftHanded) side = side === "left" ? "right" : "left";
+    const base = side === "left" ? 0 : 42;
+    pts.forEach((p, i) => { v[base + 2 * i] = cam.leftHanded ? 1 - p.x : p.x; v[base + 2 * i + 1] = p.y; });
+  });
+  return v;
+}
 async function startCamera() {
   const btn = $("#camBtn");
   btn.disabled = true; btn.textContent = "Loading hand tracker…";
@@ -302,28 +320,57 @@ function camLoop() {
     const sw = vr > cr ? H * vr : W, sh = vr > cr ? H : W / vr;
     const ox = (W - sw) / 2, oy = (H - sh) / 2;
     for (const h of hands) drawSkeleton(sctx, h.map((p) => [p.x, p.y]), ([x, y]) => [ox + x * sw, oy + y * sh], "#ffffff", 2.2 * dpr);
-    setTag(0, hands.length === 2 ? "Two hands · 42 points" : hands.length === 1 ? "Hand found · 21 points" : "No hand yet", hands.length > 0);
-    if (cam.rec) {
-      if (hands.length) cam.rec.frames++;
-      setTag(1, `Frame ${Math.min(cam.rec.frames, 64)} / 64`, true);
+    const sides = (res.handedness || []).map((h) => realSide(h[0]?.categoryName));
+    setTag(0, hands.length === 2 ? "Both hands · 42 points" : hands.length === 1 ? `${sides[0] === "right" ? "Right" : "Left"} hand · 21 points` : "No hand yet", hands.length > 0);
+    if (cam.rec && cam.rec.on) {
+      cam.rec.frames.push(frameVector(res));
+      if (hands.length) cam.rec.withHand++;
+      setTag(1, `Frame ${Math.min(cam.rec.withHand, 64)} / 64`, true);
     }
   }
   requestAnimationFrame(camLoop);
 }
 
-function record() {
+const RECORD_MS = 2500;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function record() {
   clearResult();
-  tags[2].classList.remove("in");
-  cam.rec = { frames: 0 };
-  status("Recording… sign now");
+  tags[2].classList.remove("in"); tags[1].classList.remove("in");
   $("#recBtn").disabled = true;
-  setTimeout(() => {
-    const n = cam.rec.frames; cam.rec = null;
-    $("#recBtn").disabled = false;
-    if (n >= 8) { setTag(2, "Movement captured"); status(`Recorded ${n} frames with a hand`, true); }
-    else { setTag(2, "Too few hand frames", true); status("Try again with your hand in view"); }
-    $("#resNote").textContent = "Demo: the camera and hand tracking are live. Sending these frames to the trained model is the next step, so no word is shown here yet.";
-  }, 2000);
+  for (const n of [3, 2, 1]) { status(`Get ready… ${n}`); await wait(700); }
+  cam.rec = { on: true, frames: [], withHand: 0 };
+  status("Recording… sign now");
+  await wait(RECORD_MS);
+  const rec = cam.rec; cam.rec = null;
+  setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
+  status("Reading the sign");
+  try {
+    const r = await fetch("api/predict", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang: state.lang, frames: rec.frames }) });
+    const out = await r.json();
+    if (out.error) { status("Try again", false); $("#resNote").textContent = out.error + " Keep your hand in view while signing."; }
+    else { status("Done", true); showLive(out, rec.withHand); }
+  } catch (e) {
+    status("Server not reachable");
+    $("#resNote").textContent = "The prediction server is not running. Start it with: python3 backend/server.py, then open http://localhost:8000";
+  }
+  $("#recBtn").disabled = false;
+}
+
+function showLive(out, nHand) {
+  const [top, conf] = out.top3[0];
+  const sure = conf >= out.threshold;
+  const w = $("#resWord");
+  w.textContent = sure ? top : "Not sure";
+  w.classList.toggle("unsure", !sure);
+  $("#resUrdu").textContent = sure ? (wordOf(state.lang, top)?.urdu || "") : "";
+  $("#resBar").style.width = `${Math.round(conf * 100)}%`;
+  $("#resConf").textContent = conf.toFixed(2);
+  const others = sure ? out.top3.slice(1) : out.top3;
+  $("#resOthers").innerHTML = others.map(([g, p]) => `<li><span>${g}</span><span class="p">${p.toFixed(2)}</span></li>`).join("");
+  $("#resTruth").innerHTML = `<span class="muted">Live ${state.lang} model · ${nHand} frames with a hand · ${out.frames_used} used</span>`;
+  $("#resNote").textContent = sure ? "" : `Below the ${out.threshold.toFixed(2)} confidence threshold. Try signing again, a little slower.`;
 }
 
 function setMode(mode) {
@@ -331,7 +378,7 @@ function setMode(mode) {
   cancelAnimationFrame(state.playing);
   const isCam = mode === "camera";
   stage.classList.toggle("camera", isCam);
-  $("#nextBtn").hidden = isCam; $("#recBtn").hidden = !isCam; $("#clipInfo").textContent = "";
+  $("#nextBtn").hidden = isCam; $("#recBtn").hidden = !isCam; $("#handSeg").hidden = !isCam; $("#clipInfo").textContent = "";
   tags.forEach((t) => t.classList.remove("in"));
   clearResult();
   if (isCam) {
@@ -355,6 +402,7 @@ segment($("#modeSeg"), "mode", setMode);
 $("#nextBtn").onclick = () => { state.idx = (state.idx + 1) % DATA.languages[state.lang].samples.length; playSample(); };
 $("#camBtn").onclick = startCamera;
 $("#recBtn").onclick = record;
+segment($("#handSeg"), "hand", (h) => { cam.leftHanded = h === "left"; });
 
 new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));
 
