@@ -1,5 +1,5 @@
 """
-Sign Reader — prediction server (Phase 5).
+Alfaz — prediction server (Phase 5).
 
 Serves the web page and one API route:
     POST /api/predict   {"lang": "ASL" | "PSL", "frames": [[84 numbers], ...]}
@@ -11,6 +11,7 @@ This server applies exactly the Phase 2 preprocessing and runs the trained
 Phase 3 BiLSTM for the chosen language.
 
 Run:  python3 backend/server.py      then open http://localhost:8000
+(On a host, set HOST=0.0.0.0 and PORT to the port the host expects.)
 """
 import json
 import os
@@ -26,11 +27,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(HERE, "..", "web")
 MODEL_DIR = os.path.join(HERE, "models")
 PORT = int(os.environ.get("PORT", 8000))
+HOST = os.environ.get("HOST", "127.0.0.1")
 
 T = 64                  # sequence length used in training
 FEAT = 84               # 2 hands x 21 points x (x, y)
 MIN_USABLE_FRAMES = 8   # same cleaning rule as Phase 2
 THRESHOLD = {"ASL": 0.90, "PSL": 0.00}   # chosen on the validation set in Phase 4
+MAX_FRAMES = 600        # the page sends at most ~8 s of video; anything bigger is refused
+MAX_BODY = 4_000_000    # bytes
 
 
 class SignLSTM(nn.Module):
@@ -75,7 +79,8 @@ def preprocess(frames):
         keep[1:] = np.any(xy[1:] != xy[:-1], axis=1)
         xy, usable = xy[keep], usable[keep]
     if usable.sum() < MIN_USABLE_FRAMES:
-        return None, f"Only {int(usable.sum())} frames had a hand; at least {MIN_USABLE_FRAMES} are needed."
+        n = int(usable.sum())
+        return None, f"Only {n} frame{'' if n == 1 else 's'} had a hand; at least {MIN_USABLE_FRAMES} are needed."
     nz = xy[xy != 0]
     m = xy != 0
     xy = xy.copy()
@@ -111,11 +116,21 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            size = int(self.headers.get("Content-Length", 0))
+            if size <= 0 or size > MAX_BODY:
+                raise ValueError("request is empty or too large")
+            body = json.loads(self.rfile.read(size))
             lang = body.get("lang")
             if lang not in ("ASL", "PSL"):
                 raise ValueError("lang must be ASL or PSL")
-            out = predict(self.models, lang, body["frames"])
+            frames = body.get("frames")
+            if not isinstance(frames, list) or not frames:
+                raise ValueError("frames must be a non-empty list")
+            if len(frames) > MAX_FRAMES:
+                raise ValueError(f"too many frames (max {MAX_FRAMES})")
+            if any(not isinstance(f, list) or len(f) != FEAT for f in frames):
+                raise ValueError(f"every frame must have {FEAT} numbers")
+            out = predict(self.models, lang, frames)
             code = 200
         except Exception as e:                      # bad input -> clear message, not a crash
             out, code = {"error": str(e)}, 400
@@ -133,6 +148,6 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     Handler.models = load_models()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), partial(Handler, directory=os.path.abspath(WEB_DIR)))
-    print(f"Sign Reader running at http://localhost:{PORT}")
+    server = ThreadingHTTPServer((HOST, PORT), partial(Handler, directory=os.path.abspath(WEB_DIR)))
+    print(f"Alfaz running at http://localhost:{PORT}")
     server.serve_forever()

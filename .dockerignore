@@ -1,0 +1,7 @@
+.git
+web_scroll
+data
+outputs
+*.ipynb
+__pycache__
+.DS_Store
