@@ -371,3 +371,32 @@ h2 { font-size: clamp(34px, 4.4vw, 52px); }
 .sound-btn[aria-pressed="false"] .wave { display: none; }
 .sound-btn[aria-pressed="false"] .mute { display: inline; }
 #resWord { cursor: pointer; }
+
+/* ===== test fixes (Phase 5) ===== */
+/* warning label: orange "!" instead of a green tick */
+.tag.warn .tick, .tag.in.warn .tick { color: #d9822b; font-weight: 700; }
+
+/* result card when no hand was seen */
+.result-empty.problem .re-title { color: var(--bad); }
+
+/* viewer: "how to sign it" first, then a shorter animation, then the key moments */
+.v-how { margin-top: 14px; }
+#vCanvas { aspect-ratio: 16 / 9; }
+.v-story-title { margin-top: 20px; font-size: 15px; font-weight: 600; }
+.v-story-title span { font-weight: 400; color: var(--muted); }
+.v-story { margin-top: 8px; }
+
+/* phone: the labels would cover the hand drawing, so show them in a row under the picture */
+@media (max-width: 640px) {
+  .stage-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .stage { flex: 0 0 100%; }
+  .stage-wrap .tag { position: static; font-size: 12.5px; padding: 4px 10px; transform: none; box-shadow: inset 0 0 0 1px var(--line); }
+  .stage-wrap .tag::after { display: none; }
+  .stage-wrap .tag:not(.in) { display: none; }
+  #vCanvas { aspect-ratio: 4 / 3; }
+}
+
+/* best guess under "Not sure" */
+.best-guess { font-size: 19px; color: var(--muted); margin-top: 6px; }
+.best-guess b { color: var(--ink); font-weight: 600; }
+.urdu.unsure { color: #a9a7a0; }

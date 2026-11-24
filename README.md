@@ -1,71 +1,69 @@
----
-title: Alfaz
-emoji: 🤟
-colorFrom: gray
-colorTo: gray
-sdk: docker
-app_port: 7860
-pinned: false
-short_description: Word-level ASL and PSL sign recognition from your webcam
----
+# Alfaz
 
-# Alfaz (الفاظ)
+Alfaz is a small web app that recognises single sign language words from your webcam. It knows 30 American Sign Language (ASL) signs and 25 Pakistan Sign Language (PSL) words.
 
-Word-level sign language recognition for **American Sign Language (30 signs)** and
-**Pakistan Sign Language (25 words)**, from your webcam or a short video.
+This is our project for AI2002 Artificial Intelligence at FAST-NUCES Lahore, Fall 2026. Group F26-5, Track A.
+Shahzaib Saeed 24L-3081, Hammad Mushtaq 24L-3034, Waleed Shahbaz 24L-3035.
 
-AI2002 Artificial Intelligence, FAST-NUCES Lahore, Fall 2026. Group F26-5 (Track A):
-Shahzaib Saeed 24L-3081 (lead), Hammad Mushtaq 24L-3034, Waleed Shahbaz 24L-3035.
-
-## How to use
-
-1. Open the app and scroll to **Try it**.
-2. Pick the language (**ASL** or **PSL**) and the input:
-   * **Test clips**: replays real clips from our test set and shows the model's answer. Press **Next clip**.
-   * **Camera**: press **Start camera** and allow access. Press **Record a sign**, wait for 3-2-1, then sign
-     one word within 2.5 seconds. Keep your hands and upper body in view.
-   * **Upload**: choose a short video (1 to 8 seconds) of one sign.
-3. The answer appears on the right with its confidence and two other guesses, and is read aloud
-   (turn it off with **Sound on/off**). If the model is not confident enough, it says
-   "Not sure, please try again."
-4. Not sure how to sign a word? Open **Words** and click any word to watch it slowly (0.25×, mirror view,
-   key frames and written steps).
-
-Tips: good light, plain background, one sign per recording. If you sign with your left hand, choose
-**Left-handed**.
 
 ## How it works
 
-```
-browser: camera / video -> MediaPipe hand landmarks (21 points x 2 hands, x and y = 84 numbers per frame)
-      -> POST /api/predict {lang, frames}
-server: Phase 2 cleaning (trim, drop repeated frames, normalise, crop/pad to 64)
-      -> Phase 3 BiLSTM (2 layers, 128 units per direction) -> top 3 words + confidence
-browser: shows the word if confidence >= threshold (ASL 0.90, PSL 0.00, chosen in Phase 4)
-```
+When you sign in front of the camera, the browser uses MediaPipe to find 21 points on each hand in every frame. We keep the x and y of each point, so every frame becomes 84 numbers. The video itself never leaves your computer, only these numbers are sent to our server.
 
-The video never leaves the browser; only the hand points of a recorded sign are sent to the server.
-Nothing is stored and there is no login.
+The server cleans the numbers the same way we cleaned the dataset in Phase 2. It cuts the empty frames at the start and end, drops repeated frames, normalises the clip and makes it 64 frames long. Then it runs the BiLSTM model we trained in Phase 3 and sends back the top 3 words with their confidence.
 
-## Run it yourself
+The page shows the word and reads it out loud. For ASL the model has to be at least 90% sure, otherwise the page says "Not sure" and shows its best guess instead. For PSL it always answers. These thresholds come from our Phase 4 evaluation.
 
-```bash
-pip install -r requirements.txt
-python3 backend/server.py          # then open http://localhost:8000
-```
+On new people and cameras the models get 49.7% (ASL) and 85.2% (PSL) of the test clips right, so PSL works a lot better than ASL.
 
-or with Docker:
 
-```bash
-docker build -t alfaz .
-docker run -p 7860:7860 alfaz      # then open http://localhost:7860
-```
+## How to run it
 
-The camera works on `localhost` or over https.
+You need Python 3 and Google Chrome.
 
-## Files
+Install the two libraries (numpy and PyTorch):
 
-* `web/` the page (plain HTML, CSS and JavaScript; MediaPipe Tasks from a CDN)
-* `backend/server.py` the server: serves the page and `POST /api/predict`
-* `backend/models/` the trained Phase 3 models (ASL and PSL)
-* `F26-5.ipynb` Phase 5 notebook: sends every test clip through the server's API and checks the answers
+    pip install -r requirements.txt
+
+Start the server from this folder:
+
+    python3 backend/server.py
+
+Then open http://localhost:8000 in Chrome. To stop the server press Ctrl + C.
+
+The camera only works on localhost or on an https link, so open it exactly like above.
+
+
+## How to use it
+
+Go to the "Try it" part of the page and pick ASL or PSL.
+
+Test clips: plays real clips from our test set and shows what the model predicted and whether it was right. Press "Next clip" for the next one.
+
+Camera: press "Start camera" and allow access. Press "Record a sign", wait for 3, 2, 1 and then sign one word. You get 2.5 seconds. Keep your hands in the picture and use good light.
+
+Upload: choose a short video (1 to 8 seconds) of one sign.
+
+If you sign with your left hand, choose "Left-handed".
+
+If you don't know how to do a sign, scroll down to "Words it knows" and click any word. It shows the sign slowly, with the steps written out and a link to a video of a real person signing it.
+
+
+## Tests
+
+The server has 20 tests (real predictions, the cleaning, and bad requests). Run them with:
+
+    python3 -m unittest discover tests -v
+
+There is also a check that clicks through the whole page in Chrome. Start the server first, then run:
+
+    node tests/browser_check.mjs
+
+
+## Folders
+
+web/ has the page (HTML, CSS and JavaScript).
+backend/server.py is the server and backend/models/ has our two trained models.
+F26-5.ipynb is the Phase 5 notebook. It sends every test clip through the server and checks the answers.
+tests/ has the tests.
+Dockerfile is there if you want to run it with Docker (docker build -t alfaz . and then docker run -p 7860:7860 alfaz).

@@ -119,7 +119,12 @@ class Handler(SimpleHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if size <= 0 or size > MAX_BODY:
                 raise ValueError("request is empty or too large")
-            body = json.loads(self.rfile.read(size))
+            try:
+                body = json.loads(self.rfile.read(size))
+            except ValueError:
+                raise ValueError("request is not valid JSON")
+            if not isinstance(body, dict):
+                raise ValueError("request must be a JSON object with lang and frames")
             lang = body.get("lang")
             if lang not in ("ASL", "PSL"):
                 raise ValueError("lang must be ASL or PSL")
@@ -130,10 +135,17 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError(f"too many frames (max {MAX_FRAMES})")
             if any(not isinstance(f, list) or len(f) != FEAT for f in frames):
                 raise ValueError(f"every frame must have {FEAT} numbers")
+            # text, true/false, null or NaN inside a frame would break the model, so check every value
+            if any(type(v) not in (int, float) for f in frames for v in f):
+                raise ValueError("frames can only contain numbers")
+            if not np.isfinite(np.asarray(frames, dtype=np.float64)).all():
+                raise ValueError("frames can only contain finite numbers")
             out = predict(self.models, lang, frames)
             code = 200
-        except Exception as e:                      # bad input -> clear message, not a crash
+        except ValueError as e:                     # bad input -> clear message, not a crash
             out, code = {"error": str(e)}, 400
+        except Exception as e:                      # our own bug -> say so instead of hanging the page
+            out, code = {"error": f"server error: {e}"}, 500
         data = json.dumps(out).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
@@ -142,7 +154,8 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def log_message(self, fmt, *args):             # keep the terminal quiet except for predictions
-        if "POST" in (args[0] if args else ""):
+        # args[0] is the request line for normal logs but a number for errors, hence str()
+        if "POST" in str(args[0] if args else ""):
             super().log_message(fmt, *args)
 
 

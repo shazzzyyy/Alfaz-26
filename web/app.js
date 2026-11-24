@@ -192,15 +192,52 @@ const SAY = { "thankyou": "thank you", "excuseme": "excuse me", "goodmorning": "
 const sayable = (w) => SAY[w] || w.replace(/_/g, " ");
 const sound = { on: true };
 try { sound.on = localStorage.getItem("alfaz-sound") !== "off"; } catch (e) {}
-function speak(text, urdu = null) {
+// The default browser voice sounds robotic, so we pick the nicest English voice this computer has.
+// "Premium"/"Enhanced" voices (macOS) and the Google/Microsoft online voices sound the most natural.
+const GOOD_VOICES = ["Google US English", "Samantha", "Ava", "Allison", "Zoe", "Microsoft Aria", "Microsoft Jenny",
+                     "Google UK English Female", "Karen", "Moira", "Daniel", "Microsoft Zira"];
+let voice = null;
+function pickVoice() {
+  const all = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith("en"));
+  const score = (v) => {
+    let s = 0;
+    const i = GOOD_VOICES.findIndex((n) => v.name.includes(n));
+    if (i >= 0) s += 100 - i;
+    if (/premium|enhanced|natural|neural/i.test(v.name)) s += 200;
+    if (v.lang === "en-US") s += 5;
+    return s;
+  };
+  voice = all.sort((a, b) => score(b) - score(a))[0] || null;
+}
+if ("speechSynthesis" in window) { pickVoice(); speechSynthesis.addEventListener("voiceschanged", pickVoice); }
+
+// a short soft two-note sound before the word (rising = got it, falling = not sure)
+let audio = null;
+function chime(up) {
+  try {
+    audio = audio || new AudioContext();
+    const notes = up ? [659, 880] : [523, 392], t0 = audio.currentTime + 0.01;
+    notes.forEach((f, k) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = t0 + k * 0.11;
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.3);
+    });
+  } catch (e) {}
+}
+
+function speak(text, urdu = null, withChime = null) {
   if (!sound.on || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
+  if (withChime !== null) chime(withChime);
   const u = new SpeechSynthesisUtterance(text);
   // say the Urdu word only if this computer has an Urdu voice; otherwise English
   const ur = urdu && speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith("ur"));
-  if (ur) { u.text = urdu; u.voice = ur; u.lang = ur.lang; } else u.lang = "en-US";
-  u.rate = 0.95;
-  speechSynthesis.speak(u);
+  if (ur) { u.text = urdu; u.voice = ur; u.lang = ur.lang; }
+  else { if (voice) u.voice = voice; u.lang = voice?.lang || "en-US"; }
+  u.rate = 0.92; u.pitch = 1;
+  // wait for the chime to finish; Chrome also sometimes drops speech started right after cancel()
+  setTimeout(() => speechSynthesis.speak(u), withChime !== null ? 320 : 60);
 }
 function setSound(on) {
   sound.on = on;
@@ -212,15 +249,19 @@ function setSound(on) {
 const lastSaid = { text: "", urdu: null };
 function sayResult(word, sure) {
   if (sure) { lastSaid.text = sayable(word); lastSaid.urdu = state.lang === "PSL" ? wordOf("PSL", word)?.urdu : null; }
-  else { lastSaid.text = "Not sure. Please try again."; lastSaid.urdu = null; }
-  speak(lastSaid.text, lastSaid.urdu);
+  else { lastSaid.text = `Not sure. Maybe ${sayable(word)}? Please try again.`; lastSaid.urdu = null; }
+  speak(lastSaid.text, lastSaid.urdu, sure);
 }
 
 // ---------- 2. the app ----------
 const state = { lang: "ASL", mode: "samples", idx: 0, playing: null };
 const stage = $("#stage"), sc = $("#stageCanvas"), sctx = sc.getContext("2d");
 const tags = [$("#tag1"), $("#tag2"), $("#tag3")];
-const setTag = (n, text, on = true) => { tags[n].querySelector(".tag-text").textContent = text; tags[n].classList.toggle("in", on); };
+// warn = true shows an orange "!" instead of the green tick (e.g. "Too few hand frames")
+const setTag = (n, text, on = true, warn = false) => {
+  tags[n].querySelector(".tag-text").textContent = text; tags[n].classList.toggle("in", on);
+  tags[n].classList.toggle("warn", warn); tags[n].querySelector(".tick").textContent = warn ? "!" : "✓";
+};
 // status pill: idle (grey dot), busy (spinner), rec (red dot), done (tick), error (red)
 const status = (text, st = "busy") => { $("#statusText").textContent = text; $("#statusPill").dataset.state = st === true ? "done" : st; };
 // right-hand panel shows either the how-to guide or a prediction
@@ -229,33 +270,46 @@ const resultView = (kind) => { $("#resEmpty").hidden = kind !== "guide"; $("#res
 
 function clearResult(msg = "") {
   resultView(state.mode === "samples" ? "full" : "guide");
+  $("#reTitle").textContent = "Ready when you are."; $("#resEmpty").classList.remove("problem");
   $(".re-text").textContent = state.mode === "upload"
     ? "Upload a short video of one sign. The answer appears here."
     : "Start the camera, press Record, and sign one word. The answer appears here.";
   $("#resWord").textContent = "—"; $("#resWord").classList.remove("unsure");
   $("#resUrdu").textContent = ""; $("#resBar").style.width = "0"; $("#resConf").textContent = "0.00";
   $("#resOthers").innerHTML = ""; $("#resTruth").innerHTML = ""; $("#resNote").textContent = msg;
+  $("#resGuess").hidden = true; $("#resUrdu").classList.remove("unsure");
 }
 
-function showResult(sample) {
+// Fill the result card from the model's top 3. Below the threshold the big word says "Not sure",
+// but we still show the model's best guess (greyed), so you can see what it was thinking.
+function fillPrediction(top3, threshold) {
   resultView("full");
-  const L = DATA.languages[state.lang];
-  const [top, conf] = sample.top3[0];
-  const sure = conf >= L.threshold;
-  if (state.userAsked) { state.userAsked = false; sayResult(top, sure); }
+  const [top, conf] = top3[0];
+  const sure = conf >= threshold;
   const w = $("#resWord");
   w.textContent = sure ? top : "Not sure";
   w.classList.toggle("unsure", !sure);
-  $("#resUrdu").textContent = sure ? (wordOf(state.lang, top).urdu || "") : "";
+  $("#resGuess").hidden = sure;
+  $("#resGuess").innerHTML = sure ? "" : `Best guess: <b>${top}</b>`;
+  $("#resUrdu").textContent = wordOf(state.lang, top)?.urdu || "";
+  $("#resUrdu").classList.toggle("unsure", !sure);
   $("#resBar").style.width = `${Math.round(conf * 100)}%`;
   $("#resConf").textContent = conf.toFixed(2);
-  const others = sure ? sample.top3.slice(1) : sample.top3;
-  $("#resOthers").innerHTML = others.map(([g, p]) => `<li><span>${g}</span><span class="p">${p.toFixed(2)}</span></li>`).join("");
+  $("#resOthersLabel").textContent = "Other guesses";
+  $("#resOthers").innerHTML = top3.slice(1).map(([g, p]) => `<li><span>${g}</span><span class="p">${p.toFixed(2)}</span></li>`).join("");
+  return { top, sure };
+}
+
+function showResult(sample) {
+  const L = DATA.languages[state.lang];
+  const { top, sure } = fillPrediction(sample.top3, L.threshold);
+  if (state.userAsked) { state.userAsked = false; sayResult(top, sure); }
   const right = top === sample.true;
-  $("#resTruth").innerHTML = `Actual sign: <b>${sample.true}</b> &nbsp;<span class="${right ? "ok" : "bad"}">${right ? "✓ model is right" : "✗ model is wrong"}</span>`;
+  $("#resTruth").innerHTML = `Actual sign: <b>${sample.true}</b> &nbsp;<span class="${right ? "ok" : "bad"}">` +
+    `${sure ? (right ? "✓ model is right" : "✗ model is wrong") : (right ? "✓ best guess is right" : "✗ best guess is wrong")}</span>`;
   $("#resNote").textContent = sure
-    ? (L.threshold > 0 ? `Above the ${L.threshold.toFixed(2)} confidence threshold, so the app answers.` : "")
-    : `Below the ${L.threshold.toFixed(2)} confidence threshold, so the app would ask you to sign again.`;
+    ? (L.threshold > 0 ? `Confidence is above ${L.threshold.toFixed(2)}, so the app answers.` : "")
+    : `Confidence is below ${L.threshold.toFixed(2)} (the safety threshold from Phase 4), so the app asks you to sign again instead of risking a wrong word.`;
 }
 
 function playSample() {
@@ -370,6 +424,8 @@ const RECORD_MS = 2500;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function record() {
+  const token = state.token;     // if the user leaves camera mode mid-recording, we drop this recording
+  const stillHere = () => state.token === token && state.mode === "camera";
   clearResult();
   tags[2].classList.remove("in"); tags[1].classList.remove("in");
   $("#recBtn").disabled = true;
@@ -378,6 +434,7 @@ async function record() {
     status("Get ready", "busy");
     cd.textContent = n; cd.classList.remove("show"); void cd.offsetWidth; cd.classList.add("show");
     await wait(700);
+    if (!stillHere()) { cd.classList.remove("show"); return; }
   }
   cd.classList.remove("show");
   cam.rec = { on: true, frames: [], withHand: 0 };
@@ -387,21 +444,32 @@ async function record() {
   await wait(RECORD_MS);
   bar.classList.remove("on");
   const rec = cam.rec; cam.rec = null;
-  setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
-  await predictFrames(rec.frames, rec.withHand);
-  $("#recBtn").disabled = false;
+  if (!stillHere()) return;
+  setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true, rec.withHand < 8);
+  await predictFrames(rec.frames, rec.withHand, stillHere);
+  $("#recBtn").disabled = !cam.running;
 }
 
-async function predictFrames(frames, withHand) {
+async function predictFrames(frames, withHand, stillHere = () => true) {
   status("Reading the sign", "busy");
+  const lang = state.lang;
   try {
     const r = await fetch("api/predict", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lang: state.lang, frames }) });
+      body: JSON.stringify({ lang, frames }) });
     const out = await r.json();
-    if (out.error) { status("Try again", "error"); $("#resNote").textContent = out.error + " Keep your hand in view while signing.";
-      speak("I couldn't see your hand clearly. Please try again."); }
+    if (!stillHere() || state.lang !== lang) return;      // the user moved on while we waited
+    if (out.error) {
+      // no answer: say so clearly in the result card, with what to do next
+      status("Try again", "error");
+      resultView("guide"); $("#resEmpty").classList.add("problem");
+      $("#reTitle").textContent = "I couldn't see your hand.";
+      $(".re-text").textContent = "Keep your whole hand inside the picture while you sign, in good light, and sign a little slower.";
+      $("#resNote").textContent = out.error;
+      speak("I couldn't see your hand clearly. Please try again.", null, false);
+    }
     else { status("Done", "done"); showLive(out, withHand); }
   } catch (e) {
+    if (!stillHere()) return;
     status("Server not reachable", "error");
     $("#resNote").textContent = "The prediction server is not running. Start it with: python3 backend/server.py, then open http://localhost:8000";
   }
@@ -442,26 +510,17 @@ async function processUpload(file) {
     setTag(1, `Frame ${frames.length} · ${Math.round((t / end) * 100)}%`, true);
     status("Reading the video", "busy");
   }
-  setTag(2, withHand >= 8 ? "Movement captured" : "Too few hand frames", true);
-  await predictFrames(frames, withHand);
-  $("#againBtn").hidden = false;
+  setTag(2, withHand >= 8 ? "Movement captured" : "Too few hand frames", true, withHand < 8);
+  const stillHere = () => state.token === token && state.mode === "upload";
+  await predictFrames(frames, withHand, stillHere);
+  if (stillHere()) $("#againBtn").hidden = false;
 }
 
 function openFilePicker() { $("#fileIn").value = ""; $("#fileIn").click(); }
 
 function showLive(out, nHand) {
-  resultView("full");
-  const [top, conf] = out.top3[0];
-  const sure = conf >= out.threshold;
+  const { top, sure } = fillPrediction(out.top3, out.threshold);
   sayResult(top, sure);
-  const w = $("#resWord");
-  w.textContent = sure ? top : "Not sure";
-  w.classList.toggle("unsure", !sure);
-  $("#resUrdu").textContent = sure ? (wordOf(state.lang, top)?.urdu || "") : "";
-  $("#resBar").style.width = `${Math.round(conf * 100)}%`;
-  $("#resConf").textContent = conf.toFixed(2);
-  const others = sure ? out.top3.slice(1) : out.top3;
-  $("#resOthers").innerHTML = others.map(([g, p]) => `<li><span>${g}</span><span class="p">${p.toFixed(2)}</span></li>`).join("");
   $("#resTruth").innerHTML = `<span class="muted">Live ${state.lang} model · ${nHand} frames with a hand · ${out.frames_used} used</span>`;
   $("#resNote").textContent = sure ? "" : `Below the ${out.threshold.toFixed(2)} confidence threshold. Try signing again, a little slower.`;
 }
@@ -502,7 +561,14 @@ function segment(el, attr, fn) {
     fn(b.dataset[attr]);
   });
 }
-segment($("#langSeg"), "lang", (l) => { state.lang = l; state.idx = 0; if (state.mode === "samples") playSample(); });
+segment($("#langSeg"), "lang", (l) => {
+  state.lang = l; state.idx = 0;
+  if (state.mode === "samples") return playSample();
+  // camera/upload: an answer from the other language should not stay on screen
+  clearResult(); tags[2].classList.remove("in");
+  if (state.mode === "camera") status(cam.running ? "Camera on · show your hand" : "Camera is off", "idle");
+  else status($("#stage").classList.contains("uploaded") ? `Choose the video again for ${l}` : "Waiting for a video", "idle");
+});
 segment($("#modeSeg"), "mode", setMode);
 $("#nextBtn").onclick = () => { state.userAsked = true; state.idx = (state.idx + 1) % DATA.languages[state.lang].samples.length; playSample(); };
 $("#camBtn").onclick = startCamera;
@@ -628,6 +694,7 @@ function openViewer(lang, w, color) {
   viewer.dlg.showModal();
 }
 $("#vClose").onclick = () => viewer.dlg.close();
+addEventListener("resize", () => { if (viewer.dlg.open) drawStory(); });     // key frames would look stretched otherwise
 viewer.dlg.addEventListener("click", (e) => { if (e.target === viewer.dlg) viewer.dlg.close(); });
 $("#vPlay").onclick = () => {
   const pl = viewer.pl; pl.playing = !pl.playing;
@@ -641,15 +708,29 @@ scrub.addEventListener("input", () => {
   const pl = viewer.pl; pl.playing = false; $("#vPlay").textContent = "Play";
   pl.f = (scrub.value / 1000) * (pl.P.n - 1);
 });
+// box around the hands of one frame
+function handBox(frame) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const pts of frame) if (pts) for (const [x, y] of pts) {
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
 function drawStory() {
   const P = viewer.pl.P;
+  // the key moments are zoomed in on the hand so the hand shape is easy to see (the whole clip box makes
+  // the hand tiny when it moves a lot). Same zoom for all of them, so the hand does not change size.
+  const boxes = viewer.keys.map((fi) => handBox(P.frames[fi]));
+  const side = Math.max(...boxes.map((b) => Math.max(b.x1 - b.x0, b.y1 - b.y0)), 1e-6);
   document.querySelectorAll("#vStory canvas").forEach((c) => {
     const ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
-    const map = makeMapper(P.box, W, H, 0.12, viewer.mirror);
+    let map = makeMapper(P.box, W, H, 0.12, viewer.mirror);
     ctx.fillStyle = viewer.color; ctx.fillRect(0, 0, W, H);
     if (c.dataset.k === "move") {
       // whole movement: the main hand's poses through the clip, faint (early) to solid (end), plus the path
       const idx = P.frames.map((f, i) => (f[P.main] ? i : -1)).filter((i) => i >= 0);
+      if (!idx.length) return;
       const step = Math.max(1, Math.round(idx.length / 7));
       const pick = idx.filter((_, j) => j % step === 0 && j < idx.length - 1);
       pick.forEach((fi, j) => drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 0.1 + 0.3 * (j / Math.max(1, pick.length))));
@@ -657,7 +738,9 @@ function drawStory() {
       drawPath(ctx, P, map, "#141414", 1, dpr);
       return;
     }
-    const fi = viewer.keys[+c.dataset.k];
+    const fi = viewer.keys[+c.dataset.k], b = boxes[+c.dataset.k];
+    const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+    map = makeMapper({ x0: cx - side / 2, x1: cx + side / 2, y0: cy - side / 2, y1: cy + side / 2 }, W, H, 0.1, viewer.mirror);
     P.frames[fi].forEach((pts, h) => pts && h !== P.main && drawSolidHand(ctx, pts, map, "#141414", viewer.color, 0.42, facing(pts, h)));
     if (P.frames[fi][P.main]) drawSolidHand(ctx, P.frames[fi][P.main], map, "#141414", viewer.color, 1, facing(P.frames[fi][P.main], P.main));
   });
@@ -666,7 +749,7 @@ function drawStory() {
   if (viewer.dlg.open && viewer.pl) {
     const pl = viewer.pl; pl.step(t);
     const c = $("#vCanvas"), ctx = c.getContext("2d"), [W, H, dpr] = fitCanvas(c);
-    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14, mirror: viewer.mirror, trail: true });
+    drawSign(ctx, pl.P, pl.f, W, H, dpr, { color: "#141414", bgFill: viewer.color, pad: 0.14, mirror: viewer.mirror });   // no trail: it made busy signs hard to read
     const cur = poseAt(pl.P, pl.f)[pl.P.main];
     if (cur) { const fc = facing(cur, pl.P.main); const el = $("#vFace"); el.textContent = FACE_TEXT[fc]; el.dataset.face = fc; }
     if (pl.playing) scrub.value = Math.round((pl.f / Math.max(1, pl.P.n - 1)) * 1000);

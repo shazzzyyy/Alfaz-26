@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121212'/%3E%3Ctext x='16' y='22' font-family='system-ui,sans-serif' font-size='17' font-weight='700' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -96,7 +97,7 @@
 
       <aside class="result-card" id="result">
         <div class="result-empty" id="resEmpty">
-          <p class="re-title">Ready when you are.</p>
+          <p class="re-title" id="reTitle">Ready when you are.</p>
           <p class="re-text">Start the camera, press Record, and sign one word. The answer appears here.</p>
           <a class="re-link" href="#words">Not sure what to sign? Browse the words ›</a>
         </div>
@@ -109,13 +110,14 @@
             </button>
           </div>
           <p class="word" id="resWord" title="Click to hear it again">—</p>
+          <p class="best-guess" id="resGuess" hidden></p>
           <p class="urdu" id="resUrdu"></p>
           <div class="conf">
             <span class="mono muted">confidence</span>
             <div class="bar"><i id="resBar"></i></div>
             <span class="mono" id="resConf">0.00</span>
           </div>
-          <p class="label sm">Other guesses</p>
+          <p class="label sm" id="resOthersLabel">Other guesses</p>
           <ul class="guesses" id="resOthers"></ul>
           <p class="truth" id="resTruth"></p>
         </div>
@@ -187,6 +189,7 @@
     <button class="v-close" id="vClose" aria-label="Close">✕</button>
   </div>
   <p class="v-hands" id="vHands"></p>
+  <div class="v-how" id="vHow"></div>
   <div class="v-canvas-wrap"><canvas id="vCanvas"></canvas><span class="v-face" id="vFace"></span></div>
   <div class="v-controls">
     <button class="pill" id="vPlay">Pause</button>
@@ -201,8 +204,8 @@
       <button data-speed="1" class="on">1×</button>
     </div>
   </div>
+  <p class="v-story-title">Key moments <span>(zoomed in on the hand)</span></p>
   <div class="v-story" id="vStory"></div>
-  <div class="v-how" id="vHow"></div>
 </dialog>
 
 
