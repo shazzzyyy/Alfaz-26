@@ -757,18 +757,6 @@ function drawStory() {
   requestAnimationFrame(viewerTick);
 })(0);
 
-// ---------- 5. results (Phase 4 numbers) ----------
-$("#stats").innerHTML = ["ASL", "PSL"].map((lang) => {
-  const L = DATA.languages[lang];
-  const pct = (v) => `${(v * 100).toFixed(1)}%`;
-  return `<div class="stat-col reveal"><h3>${lang === "ASL" ? "ASL · 30 SIGNS · NEW SIGNERS" : "PSL · 25 WORDS · NEW CAMERA"}</h3>
-    <div class="stat-row">
-      <div class="stat"><b>${pct(L.test_accuracy)}</b><span>accuracy</span></div>
-      <div class="stat"><b>${pct(L.test_top3)}</b><span>right word in top 3</span></div>
-      <div class="stat"><b>${pct(L.test_f1)}</b><span>macro F1</span></div>
-    </div></div>`;
-}).join("");
-
 // ---------- scroll reveal ----------
 const revealer = new IntersectionObserver((en) => en.forEach((e) => {
   if (e.isIntersecting) { e.target.classList.add("in"); revealer.unobserve(e.target); }

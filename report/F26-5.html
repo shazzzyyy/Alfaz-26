@@ -119,7 +119,7 @@ table.wide td, table.wide th { padding: 4px 7px; }
 <img src="figures/7_viewer.jpg" style="width:80%">
 <p class="cap">Figure 4: The sign viewer for PSL "thankyou": steps worked out from the hand points, a slow animation with mirror view, and key moments below.</p>
 </div>
-<p>Other parts of the page: an animated introduction made from real dataset clips, a short "How it works" section, a grid of all 55 words (each tile animates a training clip and shows the word's test F1), and the Phase 4 test results. The camera view draws the tracked hand points live while recording.</p>
+<p>Other parts of the page: an animated introduction made from real dataset clips, a short "How it works" section and a grid of all 55 words (each tile animates a training clip and shows the word's test F1). The camera view draws the tracked hand points live while recording.</p>
 
 
 <h2><span>5</span>Demonstrating That It Works</h2>
@@ -162,7 +162,7 @@ table.wide td, table.wide th { padding: 4px 7px; }
 <p class="cap">Table 3: Bad input gets a clear message instead of a crash. The last two are normal cases (the user moved out of view), so the page shows "I couldn't see your hand".</p>
 </div>
 
-<p><b>Software tests.</b> Besides the notebook, the repository has 20 server tests (real predictions, every step of the cleaning, and bad requests such as broken JSON, text or NaN inside frames) and a browser check that clicks through the whole page in Chrome with a fake camera: test clips in both languages, camera recording, video upload, all 55 word viewers, sound, and screen widths from phone to laptop. All 20 tests and all 58 browser checks pass with no errors in the page. Running them found and fixed real bugs: a missing file (the browser's favicon request) broke the server's reply, a late answer could appear after switching mode in the middle of a recording, and labels covered the hand drawing on phones.</p>
+<p><b>Software tests.</b> Besides the notebook, the repository has 20 server tests (real predictions, every step of the cleaning, and bad requests such as broken JSON, text or NaN inside frames) and a browser check that clicks through the whole page in Chrome with a fake camera: test clips in both languages, camera recording, video upload, all 55 word viewers, sound, and screen widths from phone to laptop. All 20 tests and all 57 browser checks pass with no errors in the page. Running them found and fixed real bugs: a missing file (the browser's favicon request) broke the server's reply, a late answer could appear after switching mode in the middle of a recording, and labels covered the hand drawing on phones.</p>
 
 
 <h2><span>6</span>Limitations and Challenges</h2>

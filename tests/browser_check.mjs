@@ -186,8 +186,7 @@ await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Es
 await sleep(300);
 check("Escape closes the viewer", !(await js(`document.querySelector("#viewer").open`)));
 
-// ---------- results, sound ----------
-check("results show Phase 4 numbers", (await text("#stats")).includes("49.7%") && (await text("#stats")).includes("85.2%"), await text("#stats"));
+// ---------- sound ----------
 await click("#soundBtn"); check("sound toggle off", (await text("#soundLabel")) === "Sound off");
 await click("#soundBtn"); check("sound toggle on", (await text("#soundLabel")) === "Sound on");
 
