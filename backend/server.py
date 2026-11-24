@@ -55,7 +55,8 @@ class SignLSTM(nn.Module):
 def load_models():
     models = {}
     for lang in ("ASL", "PSL"):
-        meta = json.load(open(os.path.join(MODEL_DIR, f"{lang.lower()}_meta.json")))
+        with open(os.path.join(MODEL_DIR, f"{lang.lower()}_meta.json")) as f:
+            meta = json.load(f)
         cfg = meta["config"]
         m = SignLSTM(len(meta["classes"]), hidden=cfg["hidden"], layers=cfg["layers"], dropout=cfg["dropout"])
         m.load_state_dict(torch.load(os.path.join(MODEL_DIR, f"{lang.lower()}_bilstm.pt"), map_location="cpu"))
@@ -81,10 +82,8 @@ def preprocess(frames):
     if usable.sum() < MIN_USABLE_FRAMES:
         n = int(usable.sum())
         return None, f"Only {n} frame{'' if n == 1 else 's'} had a hand; at least {MIN_USABLE_FRAMES} are needed."
-    nz = xy[xy != 0]
-    m = xy != 0
-    xy = xy.copy()
-    xy[m] = (xy[m] - nz.mean()) / (nz.std() + 1e-6)
+    m = xy != 0                                    # zeros mean "no hand", so they stay zero
+    xy[m] = (xy[m] - xy[m].mean()) / (xy[m].std() + 1e-6)
     F = len(xy)
     if F >= T:
         s = (F - T) // 2

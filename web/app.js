@@ -1,4 +1,4 @@
-import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, handshape, facing, FACE_TEXT } from "./signinfo.js";
+import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, facing, FACE_TEXT } from "./signinfo.js";
 // Alfaz — sign language word recognition (frontend).
 // Everything shown comes from data/demo.json: real dataset clips and the real
 // outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
@@ -32,8 +32,6 @@ function makeMapper(box, W, H, pad = 0.14, mirror = false) {
                 : ([x, y]) => [ox + (x - box.x0) * s, oy + (y - box.y0) * s];
 }
 
-// A solid, readable hand: filled palm + thick rounded fingers, each finger
-// outlined in the background colour so overlapping fingers stay separate.
 // mix two hex colours (t = share of b)
 function mix(a, b, t) {
   const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -70,18 +68,18 @@ function drawSolidHand(ctx, pts, map, color, bg, alpha = 1, face = null) {
     // lighter centre of the palm and the thumb crease
     const c = PALM.reduce((s, j) => [s[0] + P[j][0] / 6, s[1] + P[j][1] / 6], [0, 0]);
     ctx.fillStyle = detail; ctx.globalAlpha = alpha * 0.55;
-    ctx.beginPath(); ctx.ellipse(c[0], c[1], size * 0.26, size * 0.2, Math.atan2(P[9][1] - P[0][1], P[9][0] - P[0][0]), 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(c[0], c[1], size * 0.26, size * 0.2, Math.atan2(P[9][1] - P[0][1], P[9][0] - P[0][0]), 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = alpha; ctx.strokeStyle = detail; ctx.lineWidth = Math.max(1, w * 0.14);
     const m1 = [(P[1][0] + P[5][0]) / 2, (P[1][1] + P[5][1]) / 2];
     ctx.beginPath(); ctx.moveTo(...m1); ctx.quadraticCurveTo(c[0], c[1], (P[0][0] * 2 + P[17][0]) / 3, (P[0][1] * 2 + P[17][1]) / 3); ctx.stroke();
   } else if (face === "back" && alpha > 0.5) {
     // knuckles and nails
     ctx.fillStyle = detail;
-    for (const j of [5, 9, 13, 17]) { ctx.beginPath(); ctx.arc(...P[j], w * 0.2, 0, 7); ctx.fill(); }
+    for (const j of [5, 9, 13, 17]) { ctx.beginPath(); ctx.arc(...P[j], w * 0.2, 0, Math.PI * 2); ctx.fill(); }
     for (const [d, t] of [[3, 4], [7, 8], [11, 12], [15, 16], [19, 20]]) {
       const ang = Math.atan2(P[t][1] - P[d][1], P[t][0] - P[d][0]);
       ctx.save(); ctx.translate(P[t][0] - Math.cos(ang) * w * 0.12, P[t][1] - Math.sin(ang) * w * 0.12); ctx.rotate(ang);
-      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.26, w * 0.2, 0, 0, 7); ctx.fill(); ctx.restore();
+      ctx.beginPath(); ctx.ellipse(0, 0, w * 0.26, w * 0.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
   }
   ctx.restore();
@@ -93,7 +91,7 @@ function drawSkeleton(ctx, pts, map, color, width = 2, dots = true, alpha = 1) {
   ctx.save(); ctx.globalAlpha = alpha;
   ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
   ctx.beginPath(); for (const [a, b] of BONES) { ctx.moveTo(...P[a]); ctx.lineTo(...P[b]); } ctx.stroke();
-  if (dots) for (const [x, y] of P) { ctx.beginPath(); ctx.arc(x, y, width * 1.2, 0, 7); ctx.fill(); }
+  if (dots) for (const [x, y] of P) { ctx.beginPath(); ctx.arc(x, y, width * 1.2, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
 
@@ -109,7 +107,7 @@ function drawPath(ctx, P, map, color, upto, dpr) {
   line(0.28, pts.length);
   line(0.75, Math.max(1, Math.round(upto * pts.length)));
   ctx.setLineDash([]); ctx.globalAlpha = 0.85;
-  ctx.lineWidth = 1.6 * dpr; ctx.beginPath(); ctx.arc(...pts[0], 4.5 * dpr, 0, 7); ctx.stroke();      // start
+  ctx.lineWidth = 1.6 * dpr; ctx.beginPath(); ctx.arc(...pts[0], 4.5 * dpr, 0, Math.PI * 2); ctx.stroke();      // start
   const a = pts[pts.length - 2], b = pts[pts.length - 1], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
   const s = 7 * dpr;                                                                                       // end arrow
   ctx.beginPath(); ctx.moveTo(b[0] + Math.cos(ang) * s, b[1] + Math.sin(ang) * s);
@@ -266,7 +264,6 @@ const setTag = (n, text, on = true, warn = false) => {
 const status = (text, st = "busy") => { $("#statusText").textContent = text; $("#statusPill").dataset.state = st === true ? "done" : st; };
 // right-hand panel shows either the how-to guide or a prediction
 const resultView = (kind) => { $("#resEmpty").hidden = kind !== "guide"; $("#resFull").hidden = kind !== "full"; };
-// in upload mode the "guide" text talks about videos instead of the camera
 
 function clearResult(msg = "") {
   resultView(state.mode === "samples" ? "full" : "guide");
@@ -295,7 +292,6 @@ function fillPrediction(top3, threshold) {
   $("#resUrdu").classList.toggle("unsure", !sure);
   $("#resBar").style.width = `${Math.round(conf * 100)}%`;
   $("#resConf").textContent = conf.toFixed(2);
-  $("#resOthersLabel").textContent = "Other guesses";
   $("#resOthers").innerHTML = top3.slice(1).map(([g, p]) => `<li><span>${g}</span><span class="p">${p.toFixed(2)}</span></li>`).join("");
   return { top, sure };
 }
@@ -331,7 +327,7 @@ function playSample() {
     const hands = handsRaw(s.clip[i]).filter(Boolean).length;
     if (hands && !tags[0].classList.contains("in"))
       setTag(0, hands === 2 ? "Two hands · 42 points" : "Hand found · 21 points");
-    setTag(1, `Frame ${i + 1} / 64`, i > 1);
+    setTag(1, `Frame ${i + 1} / ${P.n}`, i > 1);
     if (!finished && pl.f >= P.n - 1) {
       finished = true; pl.playing = false;
       setTag(2, "Movement captured");
@@ -421,6 +417,7 @@ function camLoop() {
 }
 
 const RECORD_MS = 2500;
+const MIN_FRAMES = 8;          // the server needs at least 8 frames with a hand (same rule as Phase 2)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function record() {
@@ -432,6 +429,7 @@ async function record() {
   const cd = $("#countdown"), bar = $("#recBar"), fill = bar.querySelector("i");
   for (const n of [3, 2, 1]) {
     status("Get ready", "busy");
+    // reading offsetWidth makes the browser restart the pop animation for the next number
     cd.textContent = n; cd.classList.remove("show"); void cd.offsetWidth; cd.classList.add("show");
     await wait(700);
     if (!stillHere()) { cd.classList.remove("show"); return; }
@@ -445,7 +443,7 @@ async function record() {
   bar.classList.remove("on");
   const rec = cam.rec; cam.rec = null;
   if (!stillHere()) return;
-  setTag(2, rec.withHand >= 8 ? "Movement captured" : "Too few hand frames", true, rec.withHand < 8);
+  setTag(2, rec.withHand >= MIN_FRAMES ? "Movement captured" : "Too few hand frames", true, rec.withHand < MIN_FRAMES);
   await predictFrames(rec.frames, rec.withHand, stillHere);
   $("#recBtn").disabled = !cam.running;
 }
@@ -510,7 +508,7 @@ async function processUpload(file) {
     setTag(1, `Frame ${frames.length} · ${Math.round((t / end) * 100)}%`, true);
     status("Reading the video", "busy");
   }
-  setTag(2, withHand >= 8 ? "Movement captured" : "Too few hand frames", true, withHand < 8);
+  setTag(2, withHand >= MIN_FRAMES ? "Movement captured" : "Too few hand frames", true, withHand < MIN_FRAMES);
   const stillHere = () => state.token === token && state.mode === "upload";
   await predictFrames(frames, withHand, stillHere);
   if (stillHere()) $("#againBtn").hidden = false;
@@ -586,7 +584,8 @@ $("#fileIn").onchange = (e) => processUpload(e.target.files[0]);
   drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); processUpload(e.dataTransfer.files[0]); }); }
 segment($("#handSeg"), "hand", (h) => { cam.leftHanded = h === "left"; });
 
-new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));
+// start the first test clip when "Try it" scrolls into view (only if the user is still on Test clips)
+new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { if (state.mode === "samples") playSample(); ob.disconnect(); } }, { threshold: 0.3 }).observe($("#try"));
 
 // ---------- 3. how it works (real PSL test clip) ----------
 {

@@ -42,7 +42,7 @@ Test clips: plays real clips from our test set and shows what the model predicte
 
 Camera: press "Start camera" and allow access. Press "Record a sign", wait for 3, 2, 1 and then sign one word. You get 2.5 seconds. Keep your hands in the picture and use good light.
 
-Upload: choose a short video (1 to 8 seconds) of one sign.
+Upload: choose a short video of one sign, about 1 to 3 seconds long. Longer videos work too, but the model only looks at about 2 seconds from the middle, so the sign should fill the video.
 
 If you sign with your left hand, choose "Left-handed".
 

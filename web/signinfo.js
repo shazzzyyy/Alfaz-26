@@ -66,7 +66,7 @@ function fingerState(pts) {
   // pinch = thumb and index tips touching while the fingers are not curled into the palm (that would be a fist)
   const pinch = dist(pts[4], pts[8]) < 0.3 * palm && dist(pts[0], pts[8]) > 0.95 * palm;
   const spread = dist(pts[8], pts[20]) > 0.95 * palm;
-  return { ext, thumb, pinch, spread, open: ext.filter(Boolean).length };
+  return { ext, thumb, pinch, spread };
 }
 
 export function handshape(pts) {
@@ -125,10 +125,11 @@ export function describe(P) {
   else if (dOpen < -0.35) steps.push("Close the fingers as you move.");
   else if (dOpen > 0.35) steps.push("Open the fingers as you move.");
   if (shapeB !== shapeA) steps.push(`End with: ${shapeB}.`);
-  return { steps, shapeA, shapeB, reps, flex, length };
+  return { steps };
 }
 
-// key moments for the storyboard: start, two points of biggest change, end
+// key moments for the storyboard: k frames spread evenly over how much the hand moved
+// (so a part with a lot of movement gets more pictures than a part where the hand stays still)
 export function keyFrames(P, k = 4) {
   const idx = P.frames.map((f, i) => (f[P.main] ? i : -1)).filter((i) => i >= 0);
   if (idx.length <= k) return idx;
