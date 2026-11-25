@@ -1,5 +1,5 @@
 // Hand geometry + plain-language description of a sign, worked out from its tracked hand points.
-// Used by the page for drawing and for the "How to sign it" steps.
+// Used by the page for drawing and for the "In this clip" line.
 // One frame = 84 numbers: hand slot 1 (21 points × x,y), then hand slot 2. All zeros = hand not seen.
 
 export const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],

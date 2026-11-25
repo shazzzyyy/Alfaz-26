@@ -152,6 +152,11 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def end_headers(self):
+        # tell the browser to check for a newer file every time, so an update never mixes old and new files
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def log_message(self, fmt, *args):             # keep the terminal quiet except for predictions
         # args[0] is the request line for normal logs but a number for errors, hence str()
         if "POST" in str(args[0] if args else ""):

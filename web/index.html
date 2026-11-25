@@ -97,7 +97,7 @@
       <aside class="result-card" id="result">
         <div class="result-empty" id="resEmpty">
           <p class="re-title" id="reTitle">Ready when you are.</p>
-          <p class="re-text">Start the camera, press Record, and sign one word. The answer appears here.</p>
+          <p class="re-text">Start the camera, press Record, and sign one word. Keep your face and hands in the picture, because some signs start at the head or chin.</p>
           <a class="re-link" href="#words">Not sure what to sign? Browse the words ›</a>
         </div>
         <div class="result-full" id="resFull" hidden>
@@ -129,24 +129,24 @@
   <section class="dark" id="how">
     <div class="dark-inner">
       <h2 class="reveal">How it works.</h2>
-      <p class="sub reveal">No video is classified directly. The hands are turned into points, and a sequence model reads how they move.</p>
+      <p class="sub reveal">Alfaz does not look at your face or your room. It only follows your hands and how they move.</p>
       <div class="steps">
         <div class="step reveal" style="--d:0">
-          <p class="step-n"><span>01</span> — Hand points</p>
+          <p class="step-n"><span>01</span> — Find your hands</p>
           <canvas class="step-canvas" id="stepPoints" width="300" height="220"></canvas>
-          <p class="step-t">MediaPipe finds 21 points on each hand in every frame. We keep x and y: 84 numbers per frame.</p>
+          <p class="step-t">Your browser puts 21 dots on each hand, on the fingertips and joints. Your video stays on your computer.</p>
         </div>
         <div class="arrow reveal" style="--d:1">→</div>
         <div class="step reveal" style="--d:2">
-          <p class="step-n"><span>02</span> — Read the movement</p>
+          <p class="step-n"><span>02</span> — Follow the movement</p>
           <canvas class="step-canvas" id="stepStrip" width="300" height="220"></canvas>
-          <p class="step-t">Up to 64 frames go through a two-layer bidirectional LSTM that reads the clip forwards and backwards.</p>
+          <p class="step-t">Alfaz watches how the dots move from the start of the sign to the end, like reading a short sentence.</p>
         </div>
         <div class="arrow reveal" style="--d:3">→</div>
         <div class="step reveal" style="--d:4">
-          <p class="step-n"><span>03</span> — Word and confidence</p>
+          <p class="step-n"><span>03</span> — Say the word</p>
           <div class="step-result" id="stepResult"></div>
-          <p class="step-t">The model scores every word it knows. Below a set confidence, it asks you to sign again instead of guessing.</p>
+          <p class="step-t">It picks the word that fits best and says it out loud. For ASL, if it is not sure enough, it asks you to sign again.</p>
         </div>
       </div>
     </div>

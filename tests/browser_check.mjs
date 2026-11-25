@@ -75,6 +75,8 @@ check("page title", (await js("document.title")).includes("Alfaz"));
 check("hero animation draws", await js(`(() => { const c = document.querySelector("#heroCanvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; })()`));
 check("fonts loaded", await js(`document.fonts.ready.then(() => document.fonts.check("16px Geist"))`));
 await shot("01_top");
+await js(`document.querySelector("#how").scrollIntoView()`); await sleep(1500);
+await shot("01b_how");
 
 // ---------- test clips: the shown answer must equal the saved model output ----------
 await js(`document.querySelector("#try").scrollIntoView()`);
@@ -161,18 +163,23 @@ for (const lang of ["ASL", "PSL"]) {
   await js(`document.querySelector("#words").scrollIntoView()`); await sleep(1200);
   check(`${lang} tiles draw`, await js(`(() => { const c = document.querySelector("#grid .tile canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return d.length > 0 && d[3] > 0; })()`));
   if (lang === "ASL") await shot("08_words_asl");
-  let bad = [];
+  let bad = [], noSteps = [], badLink = [];
   for (let k = 0; k < n; k++) {
     await js(`document.querySelectorAll("#grid .tile")[${k}].click()`);
     await sleep(350);
     const ok = await js(`document.querySelector("#viewer").open && document.querySelector("#vHow").textContent.length > 20 &&
       document.querySelectorAll("#vStory canvas").length >= 2 && document.querySelector("#vFace").textContent.length > 0`);
     if (!ok) bad.push(await text("#vWord"));
+    // every word must have written steps; PSL must link to that word's own dictionary page
+    if (!(await js(`document.querySelector("#vHow").textContent.includes("How to sign it")`))) noSteps.push(await text("#vWord"));
+    if (lang === "PSL" && !(await js(`(document.querySelector("#vHow a")?.href || "").startsWith("https://psl.org.pk/dictionary/") && document.querySelector("#vHow a").href.split("/").length > 5`))) badLink.push(await text("#vWord"));
     if (lang === "ASL" && k === 0) { await sleep(1500); await shot("09_viewer_asl"); }
     if (lang === "PSL" && k === 0) { await sleep(1500); await shot("10_viewer_psl"); }
     await js(`document.querySelector("#viewer").close()`);
   }
   check(`${lang} viewer opens for every word`, bad.length === 0, bad.join(", "));
+  check(`${lang} viewer has written steps for every word`, noSteps.length === 0, noSteps.join(", "));
+  if (lang === "PSL") check("PSL viewer links to each word's own dictionary video", badLink.length === 0, badLink.join(", "));
 }
 // viewer controls
 await js(`document.querySelectorAll("#grid .tile")[0].click()`); await sleep(500);

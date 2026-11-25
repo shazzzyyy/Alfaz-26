@@ -57,10 +57,15 @@ class ServerTest(unittest.TestCase):
 
     # ---------- the page ----------
     def test_page_files_load(self):
-        for path in ["/", "/app.js", "/signinfo.js", "/styles.css", "/data/demo.json", "/data/asl_howto.json"]:
+        for path in ["/", "/app.js", "/signinfo.js", "/styles.css", "/data/demo.json", "/data/asl_howto.json", "/data/psl_howto.json"]:
             with urllib.request.urlopen(URL + path) as r:
                 self.assertEqual(r.status, 200, path)
                 self.assertGreater(len(r.read()), 100, path)
+
+    def test_browser_always_checks_for_new_files(self):
+        # without this a browser can keep an old data file after an update
+        with urllib.request.urlopen(URL + "/data/asl_howto.json") as r:
+            self.assertEqual(r.headers["Cache-Control"], "no-cache")
 
     def test_missing_file_is_404(self):
         with self.assertRaises(urllib.error.HTTPError) as e:

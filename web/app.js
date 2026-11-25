@@ -12,6 +12,7 @@ const wordOf = (lang, w) => DATA.languages[lang].words.find((x) => x.word === w)
 
 const FINGER_W = [1.08, 1, 1, 0.94, 0.84];
 const HOWTO = await (await fetch("data/asl_howto.json")).json();
+const PSL_HOWTO = await (await fetch("data/psl_howto.json")).json();
 
 // pose at a fractional frame position (linear blend between neighbouring frames)
 function poseAt(P, f) {
@@ -270,7 +271,7 @@ function clearResult(msg = "") {
   $("#reTitle").textContent = "Ready when you are."; $("#resEmpty").classList.remove("problem");
   $(".re-text").textContent = state.mode === "upload"
     ? "Upload a short video of one sign. The answer appears here."
-    : "Start the camera, press Record, and sign one word. The answer appears here.";
+    : "Start the camera, press Record, and sign one word. Keep your face and hands in the picture, because some signs start at the head or chin.";
   $("#resWord").textContent = "—"; $("#resWord").classList.remove("unsure");
   $("#resUrdu").textContent = ""; $("#resBar").style.width = "0"; $("#resConf").textContent = "0.00";
   $("#resOthers").innerHTML = ""; $("#resTruth").innerHTML = ""; $("#resNote").textContent = msg;
@@ -607,15 +608,15 @@ new IntersectionObserver((en, ob) => { if (en[0].isIntersecting) { if (state.mod
       const map = (p) => { const [u, v] = m(p); return [x + u, y + v]; };
       P.frames[fi].forEach((pts) => pts && drawSolidHand(ctx, pts, map, "#ffffff", "#0f0f0f", 0.95));
       ctx.fillStyle = "#777"; ctx.font = `${11 * dpr}px Geist Mono, monospace`;
-      ctx.fillText(`f${fi + 1}`, x + 6 * dpr, y + 15 * dpr);
+      ctx.fillText(`${k + 1}`, x + 6 * dpr, y + 15 * dpr);
     }
   };
   drawPoints(); drawStrip();
   addEventListener("resize", () => { drawPoints(); drawStrip(); });
   $("#stepResult").innerHTML =
     `<span class="w">${s.top3[0][0]}</span>` +
-    s.top3.map(([w, p], i) => `<div class="row${i === 0 ? " top" : ""}"><span>${w}</span><span>${p.toFixed(2)}</span></div>`).join("") +
-    `<div class="row"><span>PSL test clip · actual: ${s.true}</span></div>`;
+    s.top3.map(([w, p], i) => `<div class="row${i === 0 ? " top" : ""}"><span>${w}</span><span>${Math.round(p * 100)}%</span></div>`).join("") +
+    `<div class="row"><span>Real word: ${s.true}</span></div>`;
 }
 
 // ---------- 4. words grid: each tile animates a real training clip ----------
@@ -664,19 +665,17 @@ function openViewer(lang, w, color) {
   $("#vWord").textContent = w.word;
   $("#vUrdu").textContent = w.urdu || "";
   // how to sign it: one tidy block (instruction, movement in this clip, footnote + link)
-  const P = viewer.pl.P, D = describe(P), how = lang === "ASL" ? HOWTO[w.word] : null;
+  const P = viewer.pl.P, D = describe(P), how = (lang === "ASL" ? HOWTO : PSL_HOWTO)[w.word];
   const moveStep = D ? D.steps.find((t) => /^(Move|Keep|Make a small)/.test(t)) : "";
   const row = (k, v) => `<div class="how-row"><span class="how-k">${k}</span><div class="how-v">${v}</div></div>`;
   let html = "";
   if (how) {
     html += row("How to sign it", how.how);
     if (moveStep) html += row("In this clip", moveStep);
-    html += `<div class="how-foot"><span>Common ASL form · signs can vary · model F1 ${w.test_f1.toFixed(2)}</span>` +
-      `<a class="pill ghost small" href="https://www.signingsavvy.com/search/${encodeURIComponent(how.search)}" target="_blank" rel="noopener">Watch a person sign it ↗</a></div>`;
-  } else if (D) {
-    html += row("How to sign it", `<ol>${D.steps.map((t) => `<li>${t}</li>`).join("")}</ol>`);
-    html += `<div class="how-foot"><span>Estimated from this clip's hand points · model F1 ${w.test_f1.toFixed(2)}</span>` +
-      `<a class="pill ghost small" href="https://psl.org.pk/dictionary" target="_blank" rel="noopener">PSL dictionary ↗</a></div>`;
+    const link = lang === "ASL" ? `https://www.signingsavvy.com/search/${encodeURIComponent(how.search)}` : how.page;
+    const source = lang === "ASL" ? "Common ASL form" : "From the official PSL dictionary video";
+    html += `<div class="how-foot"><span>${source} · signs can vary · model F1 ${w.test_f1.toFixed(2)}</span>` +
+      `<a class="pill ghost small" href="${link}" target="_blank" rel="noopener">Watch a person sign it ↗</a></div>`;
   }
   $("#vHow").innerHTML = html;
   // storyboard: key moments of the sign

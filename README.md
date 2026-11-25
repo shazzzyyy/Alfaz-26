@@ -5,6 +5,8 @@ Alfaz is a small web app that recognises single sign language words from your we
 This is our project for AI2002 Artificial Intelligence at FAST-NUCES Lahore, Fall 2026. Group F26-5, Track A.
 Shahzaib Saeed 24L-3081, Hammad Mushtaq 24L-3034, Waleed Shahbaz 24L-3035.
 
+Live app: https://alfaz-26.onrender.com (free plan, so the first visit after a while can take about a minute to wake up)
+
 
 ## How it works
 
@@ -18,6 +20,8 @@ On new people and cameras the models get 49.7% (ASL) and 85.2% (PSL) of the test
 
 
 ## How to run it
+
+You can just use the live link above. To run it on your own computer:
 
 You need Python 3 and Google Chrome.
 
@@ -46,12 +50,12 @@ Upload: choose a short video of one sign, about 1 to 3 seconds long. Longer vide
 
 If you sign with your left hand, choose "Left-handed".
 
-If you don't know how to do a sign, scroll down to "Words it knows" and click any word. It shows the sign slowly, with the steps written out and a link to a video of a real person signing it.
+If you don't know how to do a sign, scroll down to "Words it knows" and click any word. It shows the sign slowly, the steps written out (including where the hand goes), and a link to a video of a real person signing it. For PSL the link opens that word's video on the official PSL dictionary (psl.org.pk).
 
 
 ## Tests
 
-The server has 20 tests (real predictions, the cleaning, and bad requests). Run them with:
+The server has 21 tests (real predictions, the cleaning, bad requests and caching). Run them with:
 
     python3 -m unittest discover tests -v
 
