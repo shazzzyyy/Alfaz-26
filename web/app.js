@@ -1,7 +1,7 @@
 import { BONES, PALM, FINGERS, handsRaw, prepare, describe, keyFrames, facing, FACE_TEXT } from "./signinfo.js";
 // Alfaz — sign language word recognition (frontend).
 // Everything shown comes from data/demo.json: real dataset clips and the real
-// outputs of the trained Phase 3 models. The live camera shows MediaPipe hand
+// outputs of the trained models (PSL: Phase 3, ASL: Phase 6). The live camera shows MediaPipe hand
 // tracking in the browser; recorded signs are sent to backend/server.py for prediction.
 
 const $ = (s) => document.querySelector(s);
@@ -306,7 +306,7 @@ function showResult(sample) {
     `${sure ? (right ? "✓ model is right" : "✗ model is wrong") : (right ? "✓ best guess is right" : "✗ best guess is wrong")}</span>`;
   $("#resNote").textContent = sure
     ? (L.threshold > 0 ? `Confidence is above ${L.threshold.toFixed(2)}, so the app answers.` : "")
-    : `Confidence is below ${L.threshold.toFixed(2)} (the safety threshold from Phase 4), so the app asks you to sign again instead of risking a wrong word.`;
+    : `Confidence is below ${L.threshold.toFixed(2)} (the safety threshold chosen on the validation set), so the app asks you to sign again instead of risking a wrong word.`;
 }
 
 function playSample() {

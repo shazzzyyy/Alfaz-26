@@ -105,9 +105,9 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(all(w in classes for w, _ in out["top3"]))
         self.assertTrue(1 <= out["frames_used"] <= 64)
 
-    def test_thresholds_from_phase4(self):
+    def test_thresholds(self):
         s = DEMO["languages"]["ASL"]["samples"][0]
-        self.assertEqual(post({"lang": "ASL", "frames": s["clip"]})[1]["threshold"], 0.90)
+        self.assertEqual(post({"lang": "ASL", "frames": s["clip"]})[1]["threshold"], 0.35)
         s = DEMO["languages"]["PSL"]["samples"][0]
         self.assertEqual(post({"lang": "PSL", "frames": s["clip"]})[1]["threshold"], 0.00)
 

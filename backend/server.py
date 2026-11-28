@@ -8,7 +8,8 @@ Serves the web page and one API route:
 The browser sends raw hand points from MediaPipe (x, y in 0..1 for 21 points
 per hand, hand slot 1 then hand slot 2; zeros when a hand is not seen).
 This server applies exactly the Phase 2 preprocessing and runs the trained
-Phase 3 BiLSTM for the chosen language.
+BiLSTM for the chosen language (PSL: Phase 3 model; ASL: the Phase 6 model,
+same code retrained on 13 signers instead of 6).
 
 Run:  python3 backend/server.py      then open http://localhost:8000
 (On a host, set HOST=0.0.0.0 and PORT to the port the host expects.)
@@ -32,7 +33,7 @@ HOST = os.environ.get("HOST", "127.0.0.1")
 T = 64                  # sequence length used in training
 FEAT = 84               # 2 hands x 21 points x (x, y)
 MIN_USABLE_FRAMES = 8   # same cleaning rule as Phase 2
-THRESHOLD = {"ASL": 0.90, "PSL": 0.00}   # chosen on the validation set in Phase 4
+THRESHOLD = {"ASL": 0.35, "PSL": 0.00}   # chosen on the validation set (ASL: Phase 6 model, PSL: Phase 4)
 MAX_FRAMES = 600        # the page sends at most ~8 s of video; anything bigger is refused
 MAX_BODY = 4_000_000    # bytes
 

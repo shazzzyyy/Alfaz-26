@@ -12,11 +12,11 @@ Live app: https://alfaz-26.onrender.com (free plan, so the first visit after a w
 
 When you sign in front of the camera, the browser uses MediaPipe to find 21 points on each hand in every frame. We keep the x and y of each point, so every frame becomes 84 numbers. The video itself never leaves your computer, only these numbers are sent to our server.
 
-The server cleans the numbers the same way we cleaned the dataset in Phase 2. It cuts the empty frames at the start and end, drops repeated frames, normalises the clip and makes it 64 frames long. Then it runs the BiLSTM model we trained in Phase 3 and sends back the top 3 words with their confidence.
+The server cleans the numbers the same way we cleaned the dataset in Phase 2. It cuts the empty frames at the start and end, drops repeated frames, normalises the clip and makes it 64 frames long. Then it runs our BiLSTM model for that language and sends back the top 3 words with their confidence. The PSL model is the one from Phase 3. The ASL model is the same model trained again in Phase 6 on 13 signers instead of 6.
 
-The page shows the word and reads it out loud. For ASL the model has to be at least 90% sure, otherwise the page says "Not sure" and shows its best guess instead. For PSL it always answers. These thresholds come from our Phase 4 evaluation.
+The page shows the word and reads it out loud. For ASL the model has to be at least 35% sure, otherwise the page says "Not sure" and shows its best guess instead. For PSL it always answers. Both thresholds were picked on the validation set.
 
-On new people and cameras the models get 49.7% (ASL) and 85.2% (PSL) of the test clips right, so PSL works a lot better than ASL.
+On people and cameras the models never saw, they get 70.6% (ASL, 5 test signers) and 85.2% (PSL) of the test clips right. Before the Phase 6 retraining the ASL model got 62.9% on the same 5 signers, and 49.7% on the 2 test signers we used in Phases 3 and 4.
 
 
 ## How to run it

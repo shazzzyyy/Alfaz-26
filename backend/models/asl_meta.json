@@ -41,6 +41,8 @@
     "patience": 12,
     "seed": 42
   },
-  "best_epoch": 34,
-  "input": "T=64 frames x 84 features (2 hands x 21 landmarks x (x, y))"
+  "best_epoch": 14,
+  "input": "T=64 frames x 84 features (2 hands x 21 landmarks x (x, y))",
+  "training_signers": 13,
+  "threshold": 0.35
 }
