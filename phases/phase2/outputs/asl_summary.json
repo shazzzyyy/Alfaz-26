@@ -1,0 +1,4 @@
+{"signs_selected":30,"clips_in_10_signer_subset":5344,"clips_processed":4017,"clips_dropped":1327,
+"split_sizes":{"train":2150,"val":962,"test":905},
+"usable_frames_per_clip":{"min":8,"max":237,"mean":33.7,"median":21.0},
+"clips_longer_than_T_pct":12.8,"hand_presence_pct":{"both":1.0,"one":91.6,"none":7.5}}

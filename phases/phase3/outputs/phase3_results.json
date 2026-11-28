@@ -1,0 +1,48 @@
+{
+  "ASL|BiLSTM|val": {
+    "accuracy": 0.6507,
+    "macro_f1": 0.6259
+  },
+  "ASL|Baseline (LogReg)|val": {
+    "accuracy": 0.58,
+    "macro_f1": 0.55
+  },
+  "ASL|BiLSTM|test": {
+    "accuracy": 0.4972,
+    "macro_f1": 0.4932
+  },
+  "ASL|Baseline (LogReg)|test": {
+    "accuracy": 0.4564,
+    "macro_f1": 0.4571
+  },
+  "PSL|BiLSTM|val": {
+    "accuracy": 0.9198,
+    "macro_f1": 0.8987
+  },
+  "PSL|Baseline (LogReg)|val": {
+    "accuracy": 0.8575,
+    "macro_f1": 0.8308
+  },
+  "PSL|BiLSTM|test": {
+    "accuracy": 0.8517,
+    "macro_f1": 0.8175
+  },
+  "PSL|Baseline (LogReg)|test": {
+    "accuracy": 0.8236,
+    "macro_f1": 0.7864
+  },
+  "best_epoch": {
+    "ASL": 34,
+    "PSL": 24
+  },
+  "design_choices_val_acc": {
+    "ASL|uni|aug=False": 0.5904,
+    "ASL|uni|aug=True": 0.6195,
+    "ASL|bi|aug=False": 0.6289,
+    "PSL|uni|aug=False": 0.8775,
+    "PSL|uni|aug=True": 0.8664,
+    "PSL|bi|aug=False": 0.9176,
+    "ASL|bi|aug=True": 0.6507,
+    "PSL|bi|aug=True": 0.9198
+  }
+}

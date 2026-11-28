@@ -1,0 +1,19 @@
+{
+  "dataset": "Google Isolated Sign Language Recognition (Kaggle / PopSign-derived)",
+  "rows_total": 94477,
+  "participants": 21,
+  "signs": 250,
+  "per_sign_min": 299,
+  "per_sign_max": 415,
+  "per_sign_mean": 377.9,
+  "imbalance_ratio": 1.39,
+  "per_participant_min": 3338,
+  "per_participant_max": 4968,
+  "columns": [
+    "path",
+    "participant_id",
+    "sequence_id",
+    "sign"
+  ],
+  "note": "landmark parquet processing (84-dim hands-only) runs on Kaggle; metadata EDA done locally"
+}
