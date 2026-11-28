@@ -268,10 +268,10 @@ const resultView = (kind) => { $("#resEmpty").hidden = kind !== "guide"; $("#res
 
 function clearResult(msg = "") {
   resultView(state.mode === "samples" ? "full" : "guide");
-  $("#reTitle").textContent = "Ready when you are."; $("#resEmpty").classList.remove("problem");
+  $("#reTitle").textContent = state.mode === "upload" ? "Ready for a video." : "Ready to record."; $("#resEmpty").classList.remove("problem");
   $(".re-text").textContent = state.mode === "upload"
-    ? "Upload a short video of one sign. The answer appears here."
-    : "Start the camera, press Record, and sign one word. Keep your face and hands in the picture, because some signs start at the head or chin.";
+    ? "Upload a short video of one sign."
+    : "Start the camera, press Record and sign one word. Keep your face and hands in view.";
   $("#resWord").textContent = "—"; $("#resWord").classList.remove("unsure");
   $("#resUrdu").textContent = ""; $("#resBar").style.width = "0"; $("#resConf").textContent = "0.00";
   $("#resOthers").innerHTML = ""; $("#resTruth").innerHTML = ""; $("#resNote").textContent = msg;
@@ -303,10 +303,8 @@ function showResult(sample) {
   if (state.userAsked) { state.userAsked = false; sayResult(top, sure); }
   const right = top === sample.true;
   $("#resTruth").innerHTML = `Actual sign: <b>${sample.true}</b> &nbsp;<span class="${right ? "ok" : "bad"}">` +
-    `${sure ? (right ? "✓ model is right" : "✗ model is wrong") : (right ? "✓ best guess is right" : "✗ best guess is wrong")}</span>`;
-  $("#resNote").textContent = sure
-    ? (L.threshold > 0 ? `Confidence is above ${L.threshold.toFixed(2)}, so the app answers.` : "")
-    : `Confidence is below ${L.threshold.toFixed(2)} (the safety threshold chosen on the validation set), so the app asks you to sign again instead of risking a wrong word.`;
+    `${sure ? (right ? "✓ Correct" : "✗ Wrong") : (right ? "✓ Best guess was right" : "✗ Best guess was wrong")}</span>`;
+  $("#resNote").textContent = sure ? "" : "Not confident enough to give an answer.";
 }
 
 function playSample() {
@@ -461,10 +459,10 @@ async function predictFrames(frames, withHand, stillHere = () => true) {
       // no answer: say so clearly in the result card, with what to do next
       status("Try again", "error");
       resultView("guide"); $("#resEmpty").classList.add("problem");
-      $("#reTitle").textContent = "I couldn't see your hand.";
-      $(".re-text").textContent = "Keep your whole hand inside the picture while you sign, in good light, and sign a little slower.";
+      $("#reTitle").textContent = "Couldn't see your hand.";
+      $(".re-text").textContent = "Keep your hand in view, use good light and sign a bit slower.";
       $("#resNote").textContent = out.error;
-      speak("I couldn't see your hand clearly. Please try again.", null, false);
+      speak("Couldn't see your hand. Please try again.", null, false);
     }
     else { status("Done", "done"); showLive(out, withHand); }
   } catch (e) {
@@ -521,7 +519,7 @@ function showLive(out, nHand) {
   const { top, sure } = fillPrediction(out.top3, out.threshold);
   sayResult(top, sure);
   $("#resTruth").innerHTML = `<span class="muted">Live ${state.lang} model · ${nHand} frames with a hand · ${out.frames_used} used</span>`;
-  $("#resNote").textContent = sure ? "" : `Below the ${out.threshold.toFixed(2)} confidence threshold. Try signing again, a little slower.`;
+  $("#resNote").textContent = sure ? "" : "Not confident enough. Try signing again, a bit slower.";
 }
 
 function setMode(mode) {

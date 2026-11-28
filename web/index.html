@@ -38,7 +38,7 @@
     <div class="try-head reveal">
       <div>
         <h2>Try it.</h2>
-        <p class="sub">Sign one word to your camera, or replay real clips from our test set.</p>
+        <p class="sub">Sign a word to your camera, or play clips from our test set.</p>
       </div>
       <div class="controls">
         <div class="ctl"><span class="ctl-label">Language</span>
@@ -65,13 +65,13 @@
             <div class="stage-empty" id="stageEmpty">
               <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h2l1.5-2h8l1.5 2h2A1.5 1.5 0 0 1 21 7.5v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
               <p class="se-title">Turn on your camera</p>
-              <p class="se-text">Hand tracking runs in your browser. The video never leaves your computer; only the hand points of a recorded sign are sent to the model.</p>
+              <p class="se-text">Hand tracking runs in your browser. Your video never leaves your device.</p>
               <button class="pill big" id="camBtn">Start camera</button>
             </div>
             <div class="stage-empty upload-drop" id="uploadDrop">
               <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
               <p class="se-title">Upload a short video</p>
-              <p class="se-text">One sign, about 1 to 3 seconds, hands clearly in view. Drop it here or choose a file. The video stays in your browser; only the hand points are sent to the model.</p>
+              <p class="se-text">One sign, 1 to 3 seconds long, hands in view. Drop it here or choose a file.</p>
               <button class="pill big" id="fileBtn">Choose video</button>
               <input type="file" id="fileIn" accept="video/*" hidden>
             </div>
@@ -96,7 +96,7 @@
 
       <aside class="result-card" id="result">
         <div class="result-empty" id="resEmpty">
-          <p class="re-title" id="reTitle">Ready when you are.</p>
+          <p class="re-title" id="reTitle">Ready to record.</p>
           <p class="re-text">Start the camera, press Record, and sign one word. Keep your face and hands in the picture, because some signs start at the head or chin.</p>
           <a class="re-link" href="#words">Not sure what to sign? Browse the words ›</a>
         </div>

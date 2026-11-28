@@ -114,7 +114,7 @@ check("countdown runs", await waitFor(`document.querySelector("#statusText").tex
 check("recording runs", await waitFor(`document.querySelector("#statusText").textContent.startsWith("Recording")`, 5000));
 await shot("04_camera_recording");
 check("no hand gives a clear message", await waitFor(`document.querySelector("#statusText").textContent === "Try again"`, 10000), await text("#resNote"));
-check("result card says the hand was not seen", (await text("#reTitle")) === "I couldn't see your hand.");
+check("result card says the hand was not seen", (await text("#reTitle")) === "Couldn't see your hand.");
 check("too-few-frames label is a warning", await js(`document.querySelector("#tag3").classList.contains("warn")`));
 check("record button usable again", await js(`!document.querySelector("#recBtn").disabled`));
 await shot("05_camera_no_hand");
