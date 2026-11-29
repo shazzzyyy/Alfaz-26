@@ -1,0 +1,329 @@
+{
+  "final_models": "Phase 3 models (mirroring not adopted)",
+  "metrics": {
+    "ASL|BiLSTM|val": {
+      "accuracy": 0.6507,
+      "precision": 0.6431,
+      "recall": 0.6365,
+      "f1": 0.6259,
+      "top3": 0.8545
+    },
+    "ASL|Baseline|val": {
+      "accuracy": 0.58,
+      "precision": 0.5967,
+      "recall": 0.5656,
+      "f1": 0.55,
+      "top3": 0.7942
+    },
+    "ASL|BiLSTM|test": {
+      "accuracy": 0.4972,
+      "precision": 0.5341,
+      "recall": 0.4884,
+      "f1": 0.4932,
+      "top3": 0.7227
+    },
+    "ASL|Baseline|test": {
+      "accuracy": 0.4564,
+      "precision": 0.5198,
+      "recall": 0.4479,
+      "f1": 0.4571,
+      "top3": 0.6663
+    },
+    "PSL|BiLSTM|val": {
+      "accuracy": 0.9198,
+      "precision": 0.9011,
+      "recall": 0.9138,
+      "f1": 0.8987,
+      "top3": 0.9499
+    },
+    "PSL|Baseline|val": {
+      "accuracy": 0.8575,
+      "precision": 0.8489,
+      "recall": 0.8496,
+      "f1": 0.8308,
+      "top3": 0.9388
+    },
+    "PSL|BiLSTM|test": {
+      "accuracy": 0.8517,
+      "precision": 0.8739,
+      "recall": 0.8515,
+      "f1": 0.8175,
+      "top3": 0.9419
+    },
+    "PSL|Baseline|test": {
+      "accuracy": 0.8236,
+      "precision": 0.8009,
+      "recall": 0.824,
+      "f1": 0.7864,
+      "top3": 0.9158
+    },
+    "ASL|Phase 3 model|val": {
+      "accuracy": 0.6507,
+      "f1": 0.6259,
+      "top3": 0.8545,
+      "left": 0.5962,
+      "right": 0.6847
+    },
+    "ASL|Phase 3 model|test": {
+      "accuracy": 0.4972,
+      "f1": 0.4932,
+      "top3": 0.7227,
+      "left": 0.1284,
+      "right": 0.5491
+    },
+    "ASL|Mirrored model|val": {
+      "accuracy": 0.6996,
+      "f1": 0.678,
+      "top3": 0.8805,
+      "left": 0.6477,
+      "right": 0.7319
+    },
+    "ASL|Mirrored model|test": {
+      "accuracy": 0.4674,
+      "f1": 0.4598,
+      "top3": 0.6608,
+      "left": 0.1651,
+      "right": 0.5101
+    }
+  },
+  "class_size": {
+    "ASL": {
+      "rho": 0.6203,
+      "p": 0.0003,
+      "min": 27,
+      "max": 106,
+      "f1_small": 0.4062,
+      "f1_large": 0.5802
+    },
+    "PSL": null
+  },
+  "bias": {
+    "ASL|hand_slot|val|BiLSTM": {
+      "left slot": [
+        369,
+        0.5962
+      ],
+      "right slot": [
+        593,
+        0.6847
+      ]
+    },
+    "ASL|hand_slot|val|Baseline": {
+      "left slot": [
+        369,
+        0.6016
+      ],
+      "right slot": [
+        593,
+        0.5666
+      ]
+    },
+    "ASL|hand_slot|test|BiLSTM": {
+      "left slot": [
+        109,
+        0.1284
+      ],
+      "right slot": [
+        794,
+        0.5491
+      ]
+    },
+    "ASL|hand_slot|test|Baseline": {
+      "left slot": [
+        109,
+        0.1468
+      ],
+      "right slot": [
+        794,
+        0.5
+      ]
+    },
+    "ASL|hands|test": {
+      "one hand": [
+        899,
+        0.4994
+      ],
+      "two hands": [
+        6,
+        0.1667
+      ]
+    },
+    "ASL|length|test": {
+      "8-20 frames": [
+        394,
+        0.566
+      ],
+      "21-40 frames": [
+        289,
+        0.4394
+      ],
+      "41-64 frames": [
+        222,
+        0.4505
+      ]
+    },
+    "PSL|hands|test": {
+      "one hand": [
+        309,
+        0.7961
+      ],
+      "two hands": [
+        190,
+        0.9421
+      ]
+    },
+    "PSL|length|test": {
+      "21-40 frames": [
+        62,
+        0.8548
+      ],
+      "41-64 frames": [
+        437,
+        0.8513
+      ]
+    }
+  },
+  "threshold": {
+    "ASL": {
+      "threshold": 0.9,
+      "val_answered": 0.5717,
+      "val_acc_answered": 0.8055,
+      "test_answered": 0.3448,
+      "test_acc_answered": 0.7885
+    },
+    "PSL": {
+      "threshold": 0.0,
+      "val_answered": 1.0,
+      "val_acc_answered": 0.9198,
+      "test_answered": 1.0,
+      "test_acc_answered": 0.8517
+    }
+  },
+  "most_confused": {
+    "ASL": [
+      [
+        "sleep",
+        "sad",
+        10
+      ],
+      [
+        "hello",
+        "cat",
+        9
+      ],
+      [
+        "thirsty",
+        "go",
+        8
+      ],
+      [
+        "sad",
+        "drink",
+        8
+      ],
+      [
+        "duck",
+        "no",
+        8
+      ]
+    ],
+    "PSL": [
+      [
+        "mobile_phone",
+        "beach",
+        20
+      ],
+      [
+        "garden",
+        "thankyou",
+        18
+      ],
+      [
+        "you",
+        "cow",
+        11
+      ],
+      [
+        "you",
+        "elephant",
+        8
+      ],
+      [
+        "airplane",
+        "elephant",
+        8
+      ]
+    ]
+  },
+  "per_word_f1": {
+    "ASL": {
+      "apple": 0.7027,
+      "bird": 0.7541,
+      "boy": 0.303,
+      "brother": 0.5116,
+      "bye": 0.4815,
+      "cat": 0.2857,
+      "cow": 0.807,
+      "dad": 0.4444,
+      "dog": 0.2979,
+      "drink": 0.5352,
+      "duck": 0.6182,
+      "fish": 0.5075,
+      "food": 0.75,
+      "girl": 0.6557,
+      "give": 0.2182,
+      "go": 0.1379,
+      "happy": 0.44,
+      "hello": 0.4286,
+      "hungry": 0.2439,
+      "milk": 0.7324,
+      "mom": 0.3824,
+      "no": 0.4483,
+      "please": 0.506,
+      "sad": 0.2903,
+      "sleep": 0.4561,
+      "thankyou": 0.2581,
+      "thirsty": 0.6102,
+      "wait": 0.5,
+      "water": 0.7857,
+      "yes": 0.7037
+    },
+    "PSL": {
+      "airplane": 0.7273,
+      "all": 1.0,
+      "assalam-o-alaikum": 0.8485,
+      "beach": 0.6667,
+      "bear": 1.0,
+      "bicycle": 1.0,
+      "bulb": 1.0,
+      "cow": 0.7843,
+      "dog": 1.0,
+      "door": 1.0,
+      "elephant": 0.7018,
+      "excuseme": 0.9756,
+      "fan": 1.0,
+      "garden": 0.1818,
+      "goodbye": 0.9744,
+      "goodmorning": 1.0,
+      "hello": 1.0,
+      "mine": 1.0,
+      "mobile_phone": 0.0,
+      "peacock": 0.9744,
+      "thankyou": 0.6897,
+      "umbrella": 0.9744,
+      "water": 0.8444,
+      "we": 1.0,
+      "you": 0.0952
+    }
+  },
+  "phase1_bar": {
+    "ASL": {
+      "beats_baseline_val": true,
+      "shown_answers_ok_val": true
+    },
+    "PSL": {
+      "beats_baseline_val": true,
+      "shown_answers_ok_val": true
+    }
+  }
+}
