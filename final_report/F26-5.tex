@@ -1,0 +1,587 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% demo video (Google Drive)
+\newcommand{\videolink}{\url{https://drive.google.com/file/d/14jgfA3-0wjYp5rWEq0QJkChZpSnkDPL0/view}}
+
+\definecolor{boxblue}{HTML}{E8F0FB}
+\definecolor{boxgreen}{HTML}{E7F5EA}
+\definecolor{boxorange}{HTML}{FDF0E0}
+\definecolor{boxgrey}{HTML}{F1F1F1}
+\tikzset{
+  blk/.style={draw, rounded corners=3pt, align=center, font=\small, inner sep=5pt, minimum height=1.1cm},
+  arr/.style={-{Stealth[length=2.5mm]}, thick},
+}
+
+\begin{document}
+
+% ================= TITLE =================
+\begin{center}
+{\large National University of Computer and Emerging Sciences, Lahore}\\[2pt]
+AI2002 -- Artificial Intelligence \textperiodcentered{} Fall 2026\\[10pt]
+{\Large\bfseries Phase 6: Final Report}\\[6pt]
+{\large Alfaz: Word-Level Sign Language Recognition for ASL and PSL\\ with an LSTM, as a Web App}\\[10pt]
+\begin{tabular}{ll}
+Group ID: F26-5 \textperiodcentered{} Track: A & Shahzaib Saeed, 24L-3081 (Lead)\\
+Instructor: Ma'am Hajra Waheed & Hammad Mushtaq, 24L-3034\\
+TA: Muhammad Abdullah Shahid & Waleed Shahbaz, 24L-3035\\
+\end{tabular}\\[8pt]
+{\small\begin{tabular}{rl}
+Live app: & \url{https://alfaz-26.onrender.com}\\
+Code: & \url{https://github.com/shazzzyyy/Alfaz-26}\\
+Demo video: & \videolink\\
+\end{tabular}}
+\end{center}
+
+% ================= ABSTRACT =================
+\section*{Abstract}
+Alfaz (Urdu for ``words'') is a web app that recognises one sign language word at a time from a webcam or a short video. It knows 30 American Sign Language (ASL) signs and 25 Pakistan Sign Language (PSL) words. The browser uses MediaPipe to find 21 points on each hand in every frame, so each clip becomes 64 frames of 84 numbers. A 2-layer bidirectional LSTM, trained separately for each language, reads these frames in order and gives the top 3 words with a confidence score.
+
+We split the data so that the test set always has something the model never saw: new signers for ASL and a new camera for PSL. PSL gets 85.2\% of test clips right (94.2\% in the top 3). In Phases 3 and 4 the ASL model was trained on 6 signers and got 49.7\% on 2 test signers. In Phase 6 we trained the same model on 13 signers and tested it on 5 signers it never saw: it gets 70.6\% right (88.1\% in the top 3), against 62.9\% for the old model on the same clips. The BiLSTM beats a logistic regression baseline on every metric. When the model is not confident enough, the app says ``Not sure'' instead of giving a wrong word. The app is live on Render, and all 2,911 test clips give the same answer on the live app as on our laptop.
+
+% ================= 1 =================
+\section{Project Summary}
+
+\textbf{The problem.} Most sign language recognition work stays as research code. A normal person cannot try it, and almost nothing supports more than one sign language. PSL in particular has very few tools.
+
+\textbf{What we built.} A web app where the user picks ASL or PSL, signs one word in front of the camera (or uploads a clip), and gets the word on screen and read out loud, with a confidence score and two other guesses. The app also teaches: for every word it shows how to sign it and links to a video of a real person signing it.
+
+\textbf{How the project went.} Table~\ref{tab:phases} lists what we did in each phase.
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lp{12.3cm}@{}}
+\toprule
+Phase & What we did \\
+\midrule
+1. Proposal & Chose the problem, the two languages, an LSTM model and the evaluation plan. \\
+2. Data & Picked 30 ASL signs and 25 PSL words, cleaned every clip into 64 frames $\times$ 84 numbers, and split by signer (ASL) and by camera (PSL). Changed the PSL dataset to a larger one. \\
+3. Model & Trained a 2-layer BiLSTM for each language and a logistic regression baseline to compare with. \\
+4. Evaluation & Precision, recall, F1, top-3, confusion matrices, a bias check, a mirroring experiment and the ``Not sure'' threshold. \\
+5. App & Built Alfaz (browser + Python server), put it online, and checked that it gives the same answers as the model. \\
+6. Final & Trained ASL again on 13 signers instead of 6, tested it on 5 new signers and put it in the app. This report, the cleaned-up repository and the demo video. \\
+\bottomrule
+\end{tabular}
+\caption{The six phases.}
+\label{tab:phases}
+\end{table}
+
+% ================= 2 =================
+\section{Datasets}
+
+Both datasets come as MediaPipe~\cite{mediapipe} hand points, not raw video. This let us give both languages the same input shape and use the same model for both.
+
+\begin{itemize}
+\item \textbf{ASL:} the Google Isolated Sign Language Recognition dataset on Kaggle~\cite{kaggle}, which comes from PopSign ASL v1.0~\cite{popsign}. It has 94,477 clips of 250 signs by 21 signers. We took 30 common signs. Phases 2 to 5 used the first ten signers, and in Phase 6 we added the other eleven (Section~\ref{sec:phase6}).
+\item \textbf{PSL:} the Dynamic Word-Level Pakistan Sign Language dataset by mohib123456 on Kaggle~\cite{pslds}. It was recorded on three cameras (laptop, mobile and USB webcam). We took 25 words.
+\end{itemize}
+
+In Phase 1 we had proposed a different PSL dataset (saadbutt321). When we opened it, it had only 18 clips for 12 words, and 7 words had a single clip, so a fair train/test split was impossible. We switched to the mohib123456 dataset in Phase 2.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccl@{}}
+\toprule
+Language & Words & Clips kept & Train & Validation & Test & Split by \\
+\midrule
+ASL (Phases 2--5) & 30 & 4,017 & 2,150 & 962 & 905 & signer (6 / 2 / 2 signers) \\
+ASL (Phase 6) & 30 & 8,825 & 5,036 & 1,377 & 2,412 & signer (13 / 3 / 5 signers) \\
+PSL & 25 & 2,646 & 1,249 & 898 & 499 & camera (laptop / mobile / webcam) \\
+\bottomrule
+\end{tabular}
+\caption{The final data. Random guessing would give 3.3\% (ASL) and 4.0\% (PSL).}
+\label{tab:data}
+\end{table}
+
+We did not split at random. If the same person appears in training and testing, the score looks better than it will be for a new user. So for ASL the test signers never appear in training, and for PSL the test camera (webcam) is never used in training.
+
+% ================= 3 =================
+\section{Methodology}
+
+\subsection{Overall pipeline}
+
+Figure~\ref{fig:pipeline} shows the whole project from raw data to the app.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.45cm and 0.45cm]
+\node[blk, fill=boxgrey, text width=2.1cm] (raw) {Kaggle data\\(MediaPipe\\hand points)};
+\node[blk, fill=boxblue, text width=2.3cm, right=of raw] (clean) {Phase 2\\cleaning\\64 $\times$ 84};
+\node[blk, fill=boxblue, text width=2.1cm, right=of clean] (split) {Split by\\signer / camera};
+\node[blk, fill=boxgreen, text width=2.1cm, right=of split] (train) {Phase 3\\train BiLSTM\\+ baseline};
+\node[blk, fill=boxgreen, text width=2.2cm, right=of train] (eval) {Phase 4\\evaluate,\\pick threshold};
+\node[blk, fill=boxorange, text width=3.2cm, below=0.9cm of eval] (app) {Phase 5\\Alfaz web app\\(saved .pt models)};
+\draw[arr] (raw) -- (clean);
+\draw[arr] (clean) -- (split);
+\draw[arr] (split) -- (train);
+\draw[arr] (train) -- (eval);
+\node[blk, fill=boxgreen, text width=3.0cm, left=0.9cm of app] (p6) {Phase 6\\ASL trained again\\on 13 signers};
+\draw[arr] (eval) -- (app);
+\draw[arr] (p6) -- (app);
+\end{tikzpicture}
+\caption{The full workflow. The same steps run once for ASL and once for PSL.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Turning a clip into numbers (Phase 2)}
+
+\begin{enumerate}
+\item \textbf{Hand points.} Each frame keeps 21 points per hand, and only the $x$ and $y$ of each point. Two hands $\times$ 21 points $\times$ 2 values = \textbf{84 numbers per frame}. We dropped the depth ($z$) because it is the least reliable, and we did not use face or body points because the PSL data does not have them. A missing hand is filled with zeros.
+\item \textbf{Cleaning.} A frame is usable only if at least one hand is seen. We cut empty frames at the start and end, remove repeated frames, and throw away any clip with fewer than 8 usable frames. This removed 2 of 2,648 PSL clips and 1,327 of 5,344 ASL clips (mostly very short clips where MediaPipe found few hands). In Phase 6 the same cleaning kept 5,713 of 7,274 clips for signers 9 to 21.
+\item \textbf{Normalising.} Each clip is centred and scaled by its own mean and standard deviation. This removes where the person sits and how big they look on camera, and keeps the hand movement.
+\item \textbf{Fixed length.} Every clip is made exactly \textbf{64 frames} long: shorter clips are padded with zeros and longer clips are cut from the middle.
+\end{enumerate}
+
+The ASL raw files are about 56 GB, so ASL was processed on Kaggle. PSL is small and was processed on a laptop.
+
+\subsection{The model (Phase 3)}
+
+A sign is a movement, not one hand pose. The same hand shape can mean different words depending on how it moves. So the model has to read the frames in order, which is what an LSTM~\cite{lstm} does. Figure~\ref{fig:model} shows our model.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.35cm and 0.35cm]
+\node[blk, fill=boxgrey, text width=1.6cm] (in) {Input\\64 frames\\$\times$ 84};
+\node[blk, fill=boxblue, text width=2.3cm, right=of in, yshift=0.75cm] (f1) {LSTM layer 1\\forward (128)};
+\node[blk, fill=boxblue, text width=2.3cm, right=of in, yshift=-0.75cm] (b1) {LSTM layer 1\\backward (128)};
+\node[blk, fill=boxblue, text width=2.3cm, right=of f1] (f2) {LSTM layer 2\\forward (128)};
+\node[blk, fill=boxblue, text width=2.3cm, right=of b1] (b2) {LSTM layer 2\\backward (128)};
+\node[blk, fill=boxgreen, text width=1.7cm, right=0.45cm of f2, yshift=-0.75cm] (cat) {Join\\256 values\\+ dropout 0.3};
+\node[blk, fill=boxgreen, text width=1.7cm, right=of cat] (lin) {Linear\\30 (ASL) or\\25 (PSL)};
+\node[blk, fill=boxorange, text width=1.6cm, right=of lin] (sm) {Softmax\\$\rightarrow$ top 3\\+ confidence};
+\draw[arr] (in.east) -- (f1.west);
+\draw[arr] (in.east) -- (b1.west);
+\draw[arr] (f1) -- (f2);
+\draw[arr] (b1) -- (b2);
+\draw[arr] (f2.east) -- (cat.west);
+\draw[arr] (b2.east) -- (cat.west);
+\draw[arr] (cat) -- (lin);
+\draw[arr] (lin) -- (sm);
+\end{tikzpicture}
+\caption{The 2-layer bidirectional LSTM (about 0.62 million weights). One copy is trained for ASL and one for PSL.}
+\label{fig:model}
+\end{figure}
+
+Why this model:
+\begin{itemize}
+\item \textbf{It remembers earlier frames}, so it can tell apart signs that start the same way but end differently.
+\item \textbf{It reads both directions.} The user records the whole sign before we predict, so the model can read it forwards and backwards. This helped on both languages (Table~\ref{tab:design}).
+\item \textbf{It skips the padding.} Most ASL clips are short (median 21 usable frames) and padded to 64. We use packed sequences, so the LSTM stops at the last real frame and never reads the zeros.
+\item \textbf{It fits our data size.} We have about 72 (ASL; 168 in Phase 6) and 50 (PSL) training clips per word. A video CNN or a large Transformer would need much more data.
+\end{itemize}
+
+\textbf{Baseline.} To check that the order of the frames really matters, we also trained a model that ignores the order. Each clip becomes one vector (mean, standard deviation, minimum and maximum of every number) and goes into logistic regression.
+
+\subsection{Training}
+
+Both languages use exactly the same settings, so any difference between them comes from the data and not from tuning.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Setting & Value & Setting & Value \\
+\midrule
+LSTM layers / units & 2 / 128 per direction & Batch size & 32 \\
+Dropout & 0.3 & Max epochs & 60 \\
+Loss & Cross-entropy & Early stopping & 12 epochs with no gain \\
+Optimizer & Adam, learning rate 0.001 & Random seed & 42 \\
+\bottomrule
+\end{tabular}
+\caption{Training settings, the same for ASL and PSL.}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Augmentation (training only):} each clip gets a random scale (about $\pm$10\%), a small shift and a little noise, like a person standing closer, further away or off-centre.
+\item \textbf{Keeping the best epoch:} after each epoch we check validation accuracy and keep the best weights. ASL kept epoch 34 and PSL kept epoch 24. The Phase 6 ASL model kept epoch 14.
+\item \textbf{Test set:} never used for any choice. It was scored at the end.
+\end{itemize}
+
+\subsection{Evaluation and the ``Not sure'' threshold (Phase 4)}
+
+We report accuracy, macro precision, recall and F1 (every word counts the same) and top-3 accuracy (the right word is in the model's three best guesses, which the app shows as ``other guesses'').
+
+The threshold was chosen on the validation set only, with one rule for both languages: \emph{the lowest confidence at which the answers the app shows are at least 80\% correct}. This gave \textbf{0.90 for the Phase 3 ASL model} and \textbf{0.00 for PSL} (PSL is already 92.0\% right on validation, so it always answers). The Phase 6 ASL model is better, so the same rule gives a much lower \textbf{0.35} (Section~\ref{sec:phase6}).
+
+% ================= 4 =================
+\section{Implementation and Workflow}
+
+\subsection{Tools}
+Table~\ref{tab:tools} lists the tools we used.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Tool & Version & Used for \\
+\midrule
+Python + Jupyter & 3.9.6 & All notebooks \\
+PyTorch~\cite{pytorch} & 2.8.0 & BiLSTM, training, saving models, the server \\
+scikit-learn~\cite{sklearn} & 1.6.1 & Baseline, metrics \\
+NumPy / Matplotlib & 2.0.2 / 3.9.4 & Data arrays, figures \\
+MediaPipe Hand Landmarker & web version & Hand points in the browser \\
+HTML, CSS, JavaScript & -- & The web page \\
+Docker + Render & free plan & Hosting the live app \\
+\bottomrule
+\end{tabular}
+\caption{Tools used.}
+\label{tab:tools}
+\end{table}
+
+Training runs on a laptop CPU (Apple M2), no GPU needed. It took 196 seconds for ASL and 112 seconds for PSL, and 271 seconds for the Phase 6 ASL model.
+
+\subsection{How the app works}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.5cm and 0.45cm]
+\node[blk, fill=boxgrey, text width=1.8cm] (cam) {Webcam or\\video file};
+\node[blk, fill=boxblue, text width=2.4cm, right=of cam] (mp) {MediaPipe\\21 points per hand\\84 numbers\\per frame};
+\node[blk, fill=boxorange, text width=2.4cm, right=1.1cm of mp] (clean) {Clean like\\Phase 2\\(64 $\times$ 84)};
+\node[blk, fill=boxorange, text width=1.9cm, right=of clean] (model) {BiLSTM\\(ASL or PSL)\\top 3};
+\node[blk, fill=boxblue, text width=2.4cm, right=1.1cm of model] (show) {Confidence $\geq$\\threshold?\\word + speech\\or ``Not sure''};
+\begin{scope}[on background layer]
+\node[draw, dashed, rounded corners, fit=(cam)(mp), inner sep=6pt, label=above:{\small Browser}] (br) {};
+\node[draw, dashed, rounded corners, fit=(clean)(model), inner sep=6pt, label=above:{\small Python server}] (sv) {};
+\node[draw, dashed, rounded corners, fit=(show), inner sep=6pt, label=above:{\small Browser}] (br2) {};
+\end{scope}
+\draw[arr] (cam) -- (mp);
+\draw[arr] (br.east |- mp) -- node[above, font=\scriptsize]{POST} (sv.west |- clean);
+\draw[arr] (clean) -- (model);
+\draw[arr] (sv.east |- model) -- node[above, font=\scriptsize]{JSON} (br2.west |- show);
+\end{tikzpicture}
+\caption{What happens when a user signs one word. Only the hand points are sent to the server, never the video.}
+\label{fig:app}
+\end{figure}
+
+\begin{enumerate}
+\item \textbf{In the browser,} MediaPipe finds the hand points in every frame of the recording (2.5 seconds) or uploaded video and keeps the same 84 numbers per frame as our dataset.
+\item \textbf{The browser sends} the language and the frames to \texttt{POST /api/predict}.
+\item \textbf{The server} (\texttt{backend/server.py}, Python standard library plus PyTorch) cleans the clip exactly like Phase 2, runs the saved model for that language and sends back the top 3 words with their confidence.
+\item \textbf{Back in the browser,} if the confidence reaches the threshold the word is shown and spoken. If not, the app says ``Not sure'', shows its best guess in grey and asks the user to sign again.
+\end{enumerate}
+
+The page has three ways to try it: \textbf{Test clips} (replays real clips from our test set and shows if the answer is right), \textbf{Camera} and \textbf{Upload}. It also has a ``Words it knows'' section where every word has written steps, a slow animation of a real clip and a link to a video of a person signing it. For PSL we wrote the steps by watching each word's video in the official PSL dictionary~\cite{psldict}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/2_try_psl.jpg}\hfill
+\includegraphics[width=0.30\linewidth]{figures/3_try_asl_unsure.jpg}
+\caption{Left: PSL ``airplane'' recognised correctly. Right: an ASL clip below the 0.35 threshold, so the app says ``Not sure'' and only shows its best guess.}
+\end{figure}
+
+\subsection{Hosting and testing}
+\begin{itemize}
+\item The app is hosted for free on \textbf{Render}, which builds the Dockerfile in our repository. We first tried Hugging Face Spaces, but free accounts there can no longer run a Docker app.
+\item \textbf{Same answers as the model:} the app check notebook sends every test clip to the server over HTTP, like the page does. PSL matches the model on 499 of 499 clips and ASL on 2,382 of 2,412. The 30 ASL clips that differ are all long clips that Phase 2 had already cut to 64 frames before saving, so the server sees slightly different numbers. A live recording is not cut beforehand, so this does not affect real users.
+\item \textbf{Live app:} we sent all 2,911 test clips (2,412 ASL and 499 PSL) to the hosted app and every answer matched our laptop exactly.
+\item \textbf{Speed:} a typical answer takes 2.7 ms (ASL) and 5.0 ms (PSL) on a laptop CPU, so the answer appears right after the user stops signing.
+\item \textbf{Left-handed button:} it flips the hand points left to right and swaps the two hands before sending. We mirrored the 499 PSL test clips to imitate a left-handed signer: they are 22.6\% right with the button off. With it on, the app undoes the mirroring and gets the original 85.2\% back. We have not run this check for ASL yet.
+\item \textbf{Automatic tests:} 21 server tests (real predictions, each cleaning step, bad requests) and 58 browser checks (test clips, camera, upload, all 55 word viewers, sound, phone to laptop screen sizes). All pass.
+\end{itemize}
+
+% ================= 5 =================
+\section{Results and Evaluation Summary}
+
+\subsection{Phases 3 and 4}
+
+Table~\ref{tab:p34} gives the Phase 3 and 4 results on the old test set.
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}llccccccc@{}}
+\toprule
+& & \multicolumn{2}{c}{Validation} & \multicolumn{5}{c}{Test} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-9}
+Language & Model & Acc & F1 & Acc & Precision & Recall & F1 & Top-3 \\
+\midrule
+ASL (30) & BiLSTM & 65.1\% & 62.6\% & \textbf{49.7\%} & 53.4\% & 48.8\% & 49.3\% & \textbf{72.3\%} \\
+         & Baseline & 58.0\% & 55.0\% & 45.6\% & 52.0\% & 44.8\% & 45.7\% & 66.6\% \\
+\midrule
+PSL (25) & BiLSTM & 92.0\% & 89.9\% & \textbf{85.2\%} & 87.4\% & 85.1\% & 81.8\% & \textbf{94.2\%} \\
+         & Baseline & 85.7\% & 83.1\% & 82.4\% & 80.1\% & 82.4\% & 78.6\% & 91.6\% \\
+\bottomrule
+\end{tabular}
+\caption{Results of the Phase 3 models. ASL was tested on 2 signers. Precision, recall and F1 are macro averages.}
+\label{tab:p34}
+\label{tab:results}
+\end{table}
+
+\begin{itemize}
+\item \textbf{The BiLSTM beats the baseline on every metric}, for both languages. So reading the movement in order really helps.
+\item \textbf{PSL works well}: 85.2\% on a camera it never saw, and the right word is in the top 3 for 94.2\% of clips.
+\item \textbf{ASL is harder}: 49.7\% on two new signers, but 72.3\% in the top 3, so the ``other guesses'' in the app are useful.
+\item \textbf{ASL drops from validation to test} (65.1\% to 49.7\%). The baseline drops the same way (58.0\% to 45.6\%), so the cause is mostly the data: the two test signers sign differently from the training signers.
+\item For reference, the PopSign paper reports 82.1\% validation accuracy for its LSTM, but on all 250 signs and a different split, so it cannot be compared directly. For PSL, Naeem et al.~\cite{naeem} work on full video from other PSL datasets, so their results cannot be compared with ours either.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/learning_curves.png}
+\caption{Loss and accuracy per epoch. The dashed line is the epoch that was kept.}
+\end{figure}
+
+\textbf{Checking our design choices.} We switched bidirectional reading and augmentation off one at a time (validation accuracy only):
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+LSTM & Augmentation & ASL val acc & PSL val acc \\
+\midrule
+One direction & no & 59.0\% & 87.8\% \\
+One direction & yes & 62.0\% & 86.6\% \\
+Bidirectional & no & 62.9\% & 91.8\% \\
+\textbf{Bidirectional (final)} & \textbf{yes} & \textbf{65.1\%} & \textbf{92.0\%} \\
+Baseline (logistic regression) & -- & 58.0\% & 85.7\% \\
+\bottomrule
+\end{tabular}
+\caption{Reading both directions helped most. Augmentation helped ASL and made almost no difference on PSL.}
+\label{tab:design}
+\end{table}
+
+\textbf{The threshold in practice (Phase 5).} With the 0.90 threshold the app answered 35.1\% of the ASL test clips, and 79.2\% of those answers were right. For the rest it said ``Not sure''. PSL answers every clip and is right 85.2\% of the time.
+
+\subsection{Improving the ASL model (Phase 6)}
+\label{sec:phase6}
+
+Phase 4 showed that ASL was the weak part and that more signers was the most likely fix. The ASL dataset has 21 signers, but Phases 2 to 5 used only the first ten. In Phase 6 we processed the other eleven on Kaggle with the same Phase 2 code and trained the same model again with exactly the same settings and seed. Only the training data changed.
+
+Before training, we fixed the new split (signers sorted by ID):
+\begin{itemize}
+\item \textbf{Train:} signers 1--6 and 11--17 (13 signers, 5,036 clips).
+\item \textbf{Validation:} signers 7, 8 and 18 (3 signers, 1,377 clips).
+\item \textbf{Test:} signers 9, 10 and 19--21 (5 signers, 2,412 clips).
+\end{itemize}
+Signers 9 and 10 are the old test signers. Processing them again on Kaggle gave exactly the same 905 clips as Phase 2, so the processing did not change. The old model never saw any of the 5 test signers, so we can test both models on the same clips. As before, the epoch and the threshold were chosen on validation only.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& Old test (2 signers) & \multicolumn{5}{c}{New test (5 signers)} \\
+\cmidrule(lr){2-2}\cmidrule(l){3-7}
+Model & Acc & Acc & Precision & Recall & F1 & Top-3 \\
+\midrule
+Phase 3 BiLSTM (6 signers) & 49.7\% & 62.9\% & 62.9\% & 61.9\% & 61.7\% & 83.1\% \\
+\textbf{Phase 6 BiLSTM (13 signers)} & \textbf{53.1\%} & \textbf{70.6\%} & \textbf{72.4\%} & \textbf{69.8\%} & \textbf{70.1\%} & \textbf{88.1\%} \\
+Phase 6 baseline (13 signers) & 52.7\% & 69.4\% & 69.7\% & 68.1\% & 67.9\% & 85.5\% \\
+\bottomrule
+\end{tabular}
+\caption{ASL before and after training on more signers. The new model is the one the app uses now.}
+\label{tab:phase6}
+\end{table}
+
+\begin{itemize}
+\item \textbf{More signers helped.} On the same 5 test signers ASL went from 62.9\% to 70.6\%, and top-3 from 83.1\% to 88.1\%. On the 2 old test signers it went from 49.7\% to 53.1\%.
+\item \textbf{The old 49.7\% was partly about who was in the test.} The old model gets 62.9\% on the wider test. One of the two old test signers is hard for both models (Table~\ref{tab:signers}), and with only 2 test signers one hard person pulls the number down a lot.
+\item \textbf{The BiLSTM still beats the baseline on every metric}, but by less (70.6\% against 69.4\%). More data helped both, so most of the gain comes from the extra signers.
+\item \textbf{Most words got better.} 25 of 30 words have a higher F1. 7 words now reach F1 $\geq$ 0.80 (3 before), and only \emph{give} and \emph{go} are below 0.50 (6 before).
+\item \textbf{The new threshold is 0.35.} With the same rule as Phase 4, the new model needs only a low threshold, because it is already 78.9\% right on validation. Through the app it answers 95.6\% of the test clips, and 73.2\% of those answers are right.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Test signer & Clips & Phase 3 model & Phase 6 model \\
+\midrule
+28656 (old test) & 433 & 56.6\% & 64.7\% \\
+29302 (old test) & 472 & 43.4\% & 42.6\% \\
+55372 & 491 & 67.2\% & 79.8\% \\
+61333 & 544 & 71.5\% & 85.1\% \\
+62590 & 472 & 73.7\% & 77.5\% \\
+\bottomrule
+\end{tabular}
+\caption{ASL accuracy for each test signer.}
+\label{tab:signers}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\linewidth]{figures/learning_curves_improved.png}
+\caption{Training the Phase 6 ASL model. It stopped at epoch 26 and kept epoch 14.}
+\end{figure}
+
+\paragraph{A test with a new person.} We also asked a friend, who is not in any dataset, to sign one ASL word and one PSL word to the app on the camera page, with the right hand. They looked at each word's guide in the Words section first.
+\begin{itemize}
+\item \textbf{ASL, \emph{water}} (Phase 6 model), two tries. Both times the app said \emph{water} with confidence 0.95: the first try had 15 frames with a hand (next guesses \emph{mom} 0.04, \emph{cat} 0.00), and the second had 27 (\emph{mom} 0.05, \emph{no} 0.00).
+\item \textbf{PSL, \emph{we}}, one try. The app said \emph{we} with confidence 1.00 from 12 frames with a hand (next guesses \emph{mine} 0.00, \emph{garden} 0.00).
+\end{itemize}
+This is one person and two words, and both are among the easiest words for the models (test F1 0.93 for ASL \emph{water} and 1.00 for PSL \emph{we}), so it does not say much about accuracy on its own. It does show that the full chain (webcam, MediaPipe in the browser, the server and the models) works for both languages on someone the models have never seen.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.495\linewidth]{figures/4_new_person_water.jpg}\hfill
+\includegraphics[width=0.495\linewidth]{figures/5_new_person_we_psl.jpg}
+\caption{A friend signing to the app. Left: ASL \emph{water} (during recording, and the answer on the second try). Right: PSL \emph{we}.}
+\end{figure}
+
+% ================= 6 =================
+\section{Error Analysis and Key Insights}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{figures/confusion_matrices.png}
+\caption{Confusion matrices of the Phase 3 models on the Phase 4 test sets. A dark diagonal means correct answers.}
+\end{figure}
+
+\textbf{PSL.} 17 of 25 words reach F1 $\geq$ 0.80, and words like fan, hello, dog, door and bicycle are perfect. Three words fail: \emph{mobile\_phone} (F1 0.00), \emph{you} (0.10) and \emph{garden} (0.18). All 20 mobile\_phone test clips are predicted as \emph{beach}, and 18 of 20 garden clips as \emph{thankyou}. When we compared average hand positions, the webcam mobile\_phone clips were closer to the laptop beach clips than to the laptop mobile\_phone clips. So these words were either recorded differently on the webcam or are labelled wrongly in the dataset. The model is following the data.
+
+\textbf{ASL.} With the Phase 3 model on the 2 old test signers, only \emph{cow} reaches F1 $\geq$ 0.80 (0.81), and 15 of 30 words are below 0.50. The most common mistakes are sleep $\rightarrow$ sad, hello $\rightarrow$ cat and thirsty $\rightarrow$ go. These are one-handed signs made near the face or body. With hand points only, and no face, they look alike. The Phase 6 model on the 5-signer test still mixes up sad and sleep (14 of 88 sad clips), and its most common mistake overall is milk $\rightarrow$ dog (29 of 84 clips).
+
+\textbf{Bias check.} We checked whether the model works worse for some kinds of data:
+\begin{itemize}
+\item \textbf{Hand slot (ASL):} MediaPipe stores a ``left'' and a ``right'' hand. Test clips with the signing hand in the left slot are only 12.8\% right, against 54.9\% for the right slot. The baseline shows the same pattern, so it comes from the data. The Phase 6 model, trained with many more left-slot clips (2,502 against 888), narrows this gap but does not remove it: on the same 109 left-slot clips it gets 23.9\% (right slot 57.3\%). On the 3 new test signers, most of whose clips are left-slot, it does well on both (82.7\% left, 78.2\% right), so the big Phase 4 gap was partly about those particular clips.
+\item \textbf{Fewer training clips (ASL):} words with more training clips do clearly better (Spearman $\rho$ = 0.62, $p$ $<$ 0.001).
+\item \textbf{One vs two hands (PSL):} two-handed signs are easier (94.2\% vs 79.6\%), because both hands give more information.
+\item \textbf{New people and cameras:} both models lose accuracy, much more for ASL, where the Phase 4 test had only two signers.
+\end{itemize}
+
+\textbf{A fix we tried.} To remove the hand-slot problem we mirrored every ASL clip with the signing hand in the left slot and retrained. Validation went up (65.1\% to 70.0\%) but test went down (49.7\% to 46.7\%), so we kept the original model and reported mirroring as an experiment.
+
+\textbf{Key insights.}
+\begin{enumerate}
+\item Reading the movement in order matters: the BiLSTM beats the order-blind baseline everywhere.
+\item An honest split changes the picture. Splitting by signer and camera gives lower but real numbers, closer to what a new user will see.
+\item Most problems come from the data, not the model. The baseline has the same weak spots, and the failing PSL words look like recording or label issues.
+\item A confidence threshold makes a weak model usable. With the Phase 3 model the app answered only 35\% of ASL test clips, but 79\% of those answers were right.
+\item More signers was the right fix. Training on 13 signers instead of 6 raised ASL from 62.9\% to 70.6\% on the same test signers and raised the left-slot clips from 12.8\% to 23.9\% while the right slot also went up. Mirroring raised the left slot only to 16.5\% and lowered the right slot from 54.9\% to 51.0\%.
+\item A small test set can mislead. With only 2 test signers, one hard signer made ASL look worse (49.7\%) than it is on a wider test.
+\end{enumerate}
+
+% ================= 7 =================
+\section{Challenges Faced}
+
+\begin{itemize}
+\item \textbf{Wrong PSL dataset at first.} The Phase 1 dataset was too small to split. We had to find and switch to a new one in Phase 2.
+\item \textbf{56 GB of ASL data.} It could not be processed on a laptop, so we wrote a script that ran on Kaggle and saved small arrays that the later phases used.
+\item \textbf{Many short ASL clips.} About 25\% of the ASL clips had fewer than 8 frames with a hand and were dropped. The rest are mostly short and padded, which is why we used packed sequences.
+\item \textbf{First LSTM barely beat the baseline.} A one-direction LSTM without augmentation got 59.0\% on ASL validation, close to the baseline's 58.0\%. Reading both directions and adding augmentation raised it to 65.1\%.
+\item \textbf{Overfitting.} With 50 to 72 clips per word, training accuracy reached about 96\% (ASL) and 100\% (PSL). Dropout, augmentation and early stopping kept it in check.
+\item \textbf{A bias we could not fully fix.} Mirroring raised the left-slot test clips only a little (12.8\% to 16.5\%) and lowered everything else, so we kept the original model. Training on more signers in Phase 6 helped (12.8\% to 23.9\% on the same left-slot clips), but a gap remains.
+\item \textbf{Only 2 ASL test signers.} Our first test set was small, and one of its two signers is much harder than the rest. In Phase 6 we used 5 test signers to get a fairer number, and kept the old test inside it so the results can still be compared.
+\item \textbf{Matching Phase 2 exactly in the app.} Live recordings must be cleaned the same way as the dataset, or the model sees different numbers. We checked this by sending every test clip through the server.
+\item \textbf{Hosting.} Hugging Face Spaces no longer runs free Docker apps, so we moved to Render. The free plan sleeps after about 15 minutes, so the first visit can take about a minute.
+\item \textbf{Teaching the signs correctly.} We could not invent steps for PSL signs, so we wrote them by watching the official PSL dictionary videos.
+\end{itemize}
+
+% ================= 8 =================
+\section{How to Run and Reproduce}
+
+\subsection{Use the app}
+Open \url{https://alfaz-26.onrender.com} in Chrome (allow up to a minute for it to wake up). Choose ASL or PSL, then Test clips, Camera or Upload.
+
+\subsection{Run the app on your own computer}
+You need Python 3 and Google Chrome.
+\begin{verbatim}
+git clone https://github.com/shazzzyyy/Alfaz-26.git
+cd Alfaz-26
+pip install -r requirements.txt
+python3 backend/server.py
+\end{verbatim}
+Then open \url{http://localhost:8000}. The camera only works on localhost or https. With Docker instead: \texttt{docker build -t alfaz .} and \texttt{docker run -p 7860:7860 alfaz}.
+
+\subsection{Run the tests}
+For the page checks, start the server first.
+\begin{verbatim}
+python3 -m unittest discover tests -v   # 21 server tests
+node tests/browser_check.mjs            # 58 page checks
+\end{verbatim}
+
+\subsection{Reproduce the results}
+The notebook for every phase is in the \texttt{phases/} folder of the repository. The Phase 3, 4 and 6 notebooks read the data from a \texttt{data/} folder next to them, and Phase 4 also needs the Phase 3 models and their results file. From the main folder:
+\begin{verbatim}
+cp -r data phases/phase3/data
+cp -r data phases/phase4/data
+cp -r data phases/phase6/data
+cp -r phases/phase6/old_model phases/phase4/models
+cp phases/phase3/outputs/phase3_results.json phases/phase4/models/
+\end{verbatim}
+The notebooks need Jupyter, NumPy, PyTorch, scikit-learn, SciPy, Matplotlib and pandas.
+\begin{enumerate}
+\item \textbf{Data (Phase 2):} the Phase 2 notebook makes the PSL arrays from the PSL dataset archive. The ASL arrays are made on Kaggle with the ASL Signs competition data attached, using \texttt{asl\_kaggle\_processing.ipynb}. Both notebooks are in \texttt{phases/phase2/}, and their results are already saved in \texttt{data/}.
+\item \textbf{Training (Phase 3):} run \texttt{phases/phase3/F26-5.ipynb}. It trains both models with seed 42 and saves \texttt{asl\_bilstm.pt} and \texttt{psl\_bilstm.pt} with their word lists.
+\item \textbf{Evaluation (Phase 4):} run \texttt{phases/phase4/F26-5.ipynb}. It reloads the saved models, checks they give the Phase 3 accuracies, and makes the result tables, confusion matrices, bias check and threshold in Sections 5 and 6.
+\item \textbf{App check (Phase 5):} run \texttt{F26-5.ipynb} in the main folder. It starts the server and sends all test clips. The app now has the Phase 6 ASL model, so its ASL numbers are those of the new model on the old test.
+\item \textbf{Improved ASL model (Phase 6):} the notebooks are in \texttt{phases/phase6/}.
+\begin{itemize}
+\item \texttt{asl\_more\_signers\_kaggle.ipynb} runs on Kaggle like the Phase 2 ASL notebook and makes \texttt{asl\_more\_signers.npz} (already in \texttt{data/}).
+\item \texttt{F26-5\_improved.ipynb}: new split, training, old vs new, threshold. Run it first, because the next two notebooks use the split it saves.
+\item \texttt{F26-5\_improved\_analysis.ipynb}: per-word F1, mistakes, hand slot.
+\item \texttt{app\_check.ipynb}: every test clip through the server and the live app.
+\item \texttt{left\_hand\_check.ipynb}: the left-handed button on mirrored PSL clips (needs the PSL dataset archive).
+\end{itemize}
+\end{enumerate}
+
+\subsection{What is in the repository}
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Path & Contents \\
+\midrule
+\texttt{web/} & The page (HTML, CSS, JavaScript) \\
+\texttt{backend/server.py} & The server and \texttt{/api/predict} \\
+\texttt{backend/models/} & The models the app uses (PSL from Phase 3, ASL from Phase 6) \\
+\texttt{data/} & Processed train, validation and test data (64 $\times$ 84 arrays) \\
+\texttt{phases/phase1} to \texttt{phase4/} & Report of each phase, and the notebook and outputs from Phase 2 on \\
+\texttt{phases/phase6/} & Notebooks, outputs and the old models for the Phase 6 ASL model \\
+\texttt{F26-5.ipynb}, \texttt{F26-5.pdf} & Phase 5 notebook and report \\
+\texttt{final\_report/} & This report (PDF and LaTeX source) \\
+\texttt{tests/} & 21 server tests and the browser check \\
+\texttt{README.md} & Setup and usage instructions \\
+\texttt{Dockerfile}, \texttt{requirements.txt} & To run it anywhere \\
+\bottomrule
+\end{tabular}
+\caption{Repository layout.}
+\end{table}
+
+% ================= 9 =================
+\section{Conclusion and Future Work}
+
+We built Alfaz, a working web app that recognises 30 ASL signs and 25 PSL words from hand points, using one simple model design for both languages. PSL works well on a new camera (85.2\%). ASL is harder on new signers: it got 49.7\% in Phase 4, and after we trained it on 13 signers instead of 6 it gets 70.6\% on 5 new signers (62.9\% for the old model on the same signers). When the model is not confident enough, the app says so instead of guessing. The app is online, gives the same answers as our evaluated models, and also helps people learn each sign.
+
+What we would do next:
+\begin{itemize}
+\item Get more ASL signers. Going from 6 to 13 gave our biggest gain, and one test signer is still only 42.6\% right.
+\item Add face and body points, so signs made near the face (sleep, sad, hello) can be told apart.
+\item Check the failing PSL words (mobile\_phone, garden, you) against the original videos.
+\item Recognise short sentences, not just single words.
+\end{itemize}
+
+% ================= REFERENCES =================
+\begin{thebibliography}{9}\small
+\bibitem{popsign} T. Starner et al., ``PopSign ASL v1.0: An Isolated American Sign Language Dataset Collected via Smartphones,'' NeurIPS, 2023.
+\bibitem{kaggle} ``Google -- Isolated Sign Language Recognition,'' Kaggle. \url{https://www.kaggle.com/competitions/asl-signs}
+\bibitem{pslds} mohib123456, ``Dynamic Word-Level Pakistan Sign Language Dataset,'' Kaggle. \url{https://www.kaggle.com/datasets/mohib123456/dynamic-word-level-pakistan-sign-language-dataset}
+\bibitem{naeem} S. Naeem, H. Salam and M. A. Uddin, ``Pakistani Word-level Sign Language Recognition Based on Deep Spatiotemporal Network,'' AAAI Symposium Series, 2025.
+\bibitem{lstm} S. Hochreiter and J. Schmidhuber, ``Long Short-Term Memory,'' Neural Computation, vol. 9, no. 8, 1997.
+\bibitem{mediapipe} C. Lugaresi et al., ``MediaPipe: A Framework for Building Perception Pipelines,'' arXiv:1906.08172, 2019.
+\bibitem{pytorch} A. Paszke et al., ``PyTorch: An Imperative Style, High-Performance Deep Learning Library,'' NeurIPS, 2019.
+\bibitem{sklearn} F. Pedregosa et al., ``Scikit-learn: Machine Learning in Python,'' JMLR, vol. 12, 2011.
+\bibitem{psldict} Family Educational Services Foundation, ``PSL Dictionary.'' \url{https://psl.org.pk/dictionary}
+\end{thebibliography}
+
+\end{document}

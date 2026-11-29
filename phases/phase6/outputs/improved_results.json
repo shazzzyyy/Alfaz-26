@@ -1,0 +1,117 @@
+{
+  "split_signers": {
+    "train": "1-6 + 11-17",
+    "val": "7-8 + 18",
+    "test": "9-10 + 19-21"
+  },
+  "split_sizes": {
+    "train": 5036,
+    "val": 1377,
+    "test": 2412
+  },
+  "best_epoch": 14,
+  "epochs_run": 26,
+  "metrics": {
+    "Old BiLSTM (Phase 3)|val (3 signers)": {
+      "accuracy": 0.679,
+      "precision": 0.6668,
+      "recall": 0.6708,
+      "f1": 0.6581,
+      "top3": 0.8671
+    },
+    "Old BiLSTM (Phase 3)|old test (signers 9-10)": {
+      "accuracy": 0.4972,
+      "precision": 0.5341,
+      "recall": 0.4884,
+      "f1": 0.4932,
+      "top3": 0.7227
+    },
+    "Old BiLSTM (Phase 3)|new test (5 signers)": {
+      "accuracy": 0.6289,
+      "precision": 0.6292,
+      "recall": 0.619,
+      "f1": 0.6174,
+      "top3": 0.8313
+    },
+    "New BiLSTM|val (3 signers)": {
+      "accuracy": 0.7894,
+      "precision": 0.7858,
+      "recall": 0.7805,
+      "f1": 0.7754,
+      "top3": 0.9208
+    },
+    "New BiLSTM|old test (signers 9-10)": {
+      "accuracy": 0.5315,
+      "precision": 0.6103,
+      "recall": 0.5209,
+      "f1": 0.5309,
+      "top3": 0.7481
+    },
+    "New BiLSTM|new test (5 signers)": {
+      "accuracy": 0.7056,
+      "precision": 0.7237,
+      "recall": 0.6978,
+      "f1": 0.7009,
+      "top3": 0.8814
+    },
+    "New baseline|val (3 signers)": {
+      "accuracy": 0.7284,
+      "precision": 0.7474,
+      "recall": 0.7162,
+      "f1": 0.7043,
+      "top3": 0.8932
+    },
+    "New baseline|old test (signers 9-10)": {
+      "accuracy": 0.5271,
+      "precision": 0.5778,
+      "recall": 0.5094,
+      "f1": 0.5127,
+      "top3": 0.7304
+    },
+    "New baseline|new test (5 signers)": {
+      "accuracy": 0.694,
+      "precision": 0.6965,
+      "recall": 0.6806,
+      "f1": 0.6786,
+      "top3": 0.8553
+    }
+  },
+  "per_signer_test_acc": {
+    "28656": {
+      "clips": 433,
+      "old": 0.5658,
+      "new": 0.6467
+    },
+    "29302": {
+      "clips": 472,
+      "old": 0.4343,
+      "new": 0.4258
+    },
+    "55372": {
+      "clips": 491,
+      "old": 0.6721,
+      "new": 0.7984
+    },
+    "61333": {
+      "clips": 544,
+      "old": 0.7151,
+      "new": 0.8511
+    },
+    "62590": {
+      "clips": 472,
+      "old": 0.7373,
+      "new": 0.7754
+    }
+  },
+  "threshold": {
+    "threshold": 0.35,
+    "val_answered": 0.9818,
+    "val_acc_answered": 0.8003,
+    "test_answered": 0.9573,
+    "test_acc_answered": 0.7289,
+    "old_model_0.90_on_new_test": {
+      "answered": 0.5303,
+      "acc_answered": 0.8264
+    }
+  }
+}

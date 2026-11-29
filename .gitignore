@@ -4,3 +4,5 @@ __pycache__/
 /outputs/
 browser_check_out/
 report/
+phases/*/data/
+phases/phase4/models/

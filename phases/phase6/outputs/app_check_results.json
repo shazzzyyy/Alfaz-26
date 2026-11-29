@@ -1,0 +1,43 @@
+{
+  "ASL": {
+    "test_clips": 2412,
+    "same_as_direct": 2382,
+    "same_short": 2110,
+    "short": 2112,
+    "same_full": 272,
+    "full": 300,
+    "api_accuracy": 0.7073,
+    "direct_accuracy": 0.7056,
+    "threshold": 0.35,
+    "answered": 0.9565,
+    "acc_answered": 0.7317
+  },
+  "PSL": {
+    "test_clips": 499,
+    "same_as_direct": 499,
+    "same_short": 499,
+    "short": 499,
+    "same_full": 0,
+    "full": 0,
+    "api_accuracy": 0.8517,
+    "direct_accuracy": 0.8517,
+    "threshold": 0.0,
+    "answered": 1.0,
+    "acc_answered": 0.8517
+  },
+  "ASL_old_test_api_accuracy": 0.5315,
+  "latency_ms": {
+    "ASL": {
+      "median": 2.7,
+      "p95": 5.9
+    },
+    "PSL": {
+      "median": 5.0,
+      "p95": 6.1
+    }
+  },
+  "live_same_as_laptop": {
+    "ASL": 2412,
+    "PSL": 499
+  }
+}

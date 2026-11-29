@@ -68,6 +68,14 @@ There is also a check that clicks through the whole page in Chrome. Start the se
 
 web/ has the page (HTML, CSS and JavaScript).
 backend/server.py is the server and backend/models/ has our two trained models.
-F26-5.ipynb is the Phase 5 notebook. It sends every test clip through the server and checks the answers.
+data/ has the cleaned dataset (64 frames x 84 numbers per clip) for both languages.
+F26-5.ipynb and F26-5.pdf are the Phase 5 notebook and report. The notebook sends every test clip through the server and checks the answers. Its saved outputs are from before Phase 6, when the app used the Phase 3 ASL model with a 0.90 threshold. Run now, it uses the new model. To get the saved numbers back, copy phases/phase6/old_model/asl_* into backend/models/ and set the ASL threshold in backend/server.py to 0.90.
+phases/ has the report, notebook and outputs of Phases 1 to 4, and the notebooks for the Phase 6 ASL model (see phases/README.md).
+final_report/ has the final report (Phase 6) as a PDF and its LaTeX source.
 tests/ has the tests.
 Dockerfile is there if you want to run it with Docker (docker build -t alfaz . and then docker run -p 7860:7860 alfaz).
+
+
+## Reproducing the results
+
+Phase 2 makes the data, Phase 3 trains the models, Phase 4 evaluates them and the Phase 5 notebook checks the app. In Phase 6 we trained the ASL model again on more signers. How to run each one again is in phases/README.md.

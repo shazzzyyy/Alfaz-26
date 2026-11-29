@@ -1,0 +1,41 @@
+{
+  "classes": [
+    "airplane",
+    "all",
+    "assalam-o-alaikum",
+    "beach",
+    "bear",
+    "bicycle",
+    "bulb",
+    "cow",
+    "dog",
+    "door",
+    "elephant",
+    "excuseme",
+    "fan",
+    "garden",
+    "goodbye",
+    "goodmorning",
+    "hello",
+    "mine",
+    "mobile_phone",
+    "peacock",
+    "thankyou",
+    "umbrella",
+    "water",
+    "we",
+    "you"
+  ],
+  "config": {
+    "hidden": 128,
+    "layers": 2,
+    "dropout": 0.3,
+    "lr": 0.001,
+    "batch_size": 32,
+    "max_epochs": 60,
+    "patience": 12,
+    "seed": 42
+  },
+  "best_epoch": 24,
+  "input": "T=64 frames x 84 features (2 hands x 21 landmarks x (x, y))"
+}
